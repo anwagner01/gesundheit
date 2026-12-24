@@ -50,6 +50,43 @@ $out=['user'=>$user,'shared'=>$shared];
 function validDay($day) {
     return is_string($day) && preg_match('/^\d{4}-\d{2}-\d{2}$/D',$day) && date('Y-m-d',strtotime($day) ?: 0)===$day;
 }
+function watchError(string $reason, string $message): never {
+    // Only log fixed reason codes, never Health data or the request body.
+    error_log("watch_import rejected=$reason");
+    respond(['error'=>$message],422);
+}
+function watchEnergy(array $in,bool $shortcut): float {
+    if (!array_key_exists('active',$in)) watchError('missing','Im Kurzbefehl fehlt das Feld active. Bitte mit der Summe verbinden.');
+    $raw=$in['active'];
+    if (is_array($raw) && array_is_list($raw) && count($raw)===1) $raw=$raw[0];
+    if ($raw===null || $raw===[] || (is_string($raw) && trim($raw)==='')) {
+        watchError('empty','Keine Summe erhalten. In Health die heutigen Messungen und die Lesefreigabe für Kurzbefehle prüfen.');
+    }
+    $unit=$shortcut?($in['unit']??''):'kcal';
+    if (!is_string($unit)) watchError('unit_type','Bitte als Einheit kcal wählen.');
+    $unit=strtolower(trim($unit));
+    $units=['kcal'=>1,'cal'=>1,'kilocalories'=>1,'kilokalorien'=>1,'kj'=>4.184,'kilojoules'=>4.184,'kilojoule'=>4.184];
+    if (!isset($units[$unit])) watchError('unit','Einheit fehlt oder ist unbekannt. Bitte kcal wählen.');
+    if (is_string($raw)) {
+        $raw=trim($raw);
+        if (preg_match('/\s*(kcal|cal|kilocalories|kilokalorien|kj|kilojoules?)$/iu',$raw,$end)) {
+            if ($units[strtolower($end[1])]!==$units[$unit]) watchError('unit_conflict','Die Einheiten stimmen nicht überein. Bitte kcal wählen.');
+            $raw=trim(substr($raw,0,-strlen($end[0])));
+        }
+        // Keep separate lines and multiple values distinct. Never join them as digits.
+        if (preg_match('/^\d{1,3}(?:[ \x{00a0}\x{202f}]\d{3})+(?:[.,]\d+)?$/uD',$raw)) {
+            $raw=preg_replace('/[ \x{00a0}\x{202f}]/u','',$raw);
+        }
+        if (preg_match('/^\d{1,3}(?:\.\d{3})+,\d+$/D',$raw)) $raw=str_replace('.','',$raw);
+        if (preg_match('/^\d{1,3}(?:,\d{3})+\.\d+$/D',$raw)) $raw=str_replace(',','',$raw);
+        $raw=str_replace(',','.',$raw);
+    }
+    if (!is_numeric($raw)) watchError(is_array($raw)?'list':'format','Die Summe ist keine einzelne Zahl. Im Kurzbefehl das Feld active prüfen.');
+    $energy=(float)$raw/$units[$unit];
+    if ($shortcut && $energy==0) watchError('zero','Die Summe ist 0. Den Health-Typ auf dem iPhone neu auswählen und den Lesezugriff prüfen.');
+    if (!is_finite($energy) || $energy<0 || $energy>50000) watchError('range','Kalorienwert außerhalb des gültigen Bereichs. Einheit und Summe prüfen.');
+    return $energy;
+}
 function validNumber($n) {
     return $n===null || ((is_int($n)||is_float($n)) && $n>=0 && $n<=1000000);
 }
@@ -92,20 +129,9 @@ foreach (['personal'=>$user,'family'=>'family'] as $key=>$name) {
         $now=new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin'));
         $shortcut=$day==='today';
         if ($shortcut) $day=$now->format('Y-m-d');
-        $energy=$in['active']??null;
-        if (is_string($energy)) {
-            if ($shortcut) $energy=preg_replace('/\s*kcal$/iu','',trim($energy));
-            $energy=preg_replace('/[\s\x{00a0}\x{202f}]/u','',$energy);
-            if (str_contains($energy,',')) $energy=str_replace(',','.',str_replace('.','',$energy));
-        }
-        if ($shortcut) {
-            $unit=strtolower(trim((string)($in['unit']??'')));
-            if (!is_numeric($energy) || $energy<=0 || !in_array($unit,['kcal','cal','kilocalories','kilokalorien','kj','kilojoules','kilojoule'],true)) {
-                respond(['error'=>'Keine aktiven Kalorien oder unbekannte Einheit. Health-Zugriff und Einheit prüfen.'],422);
-            }
-            if (in_array($unit,['kj','kilojoules','kilojoule'],true)) $energy=(float)$energy/4.184;
-        }
-        if (!$shared || !isset($_GET['profile']) || !validDay($day) || !is_numeric($energy) || $energy<0 || $energy>50000) respond(['error'=>'Datum und aktive kcal prüfen'],422);
+        if (!$shared || !isset($_GET['profile'])) watchError('profile','Profil fehlt. Bitte den Kurzbefehl aus der App laden.');
+        if (!validDay($day)) watchError('day','Das Datum fehlt oder ist ungültig. Im Kurzbefehl das Feld day prüfen.');
+        $energy=watchEnergy($in,$shortcut);
         $logs=$value['logs'];
         $index=array_search($day,array_column($logs,'day'),true);
         if ($index===false) $index=count($logs);

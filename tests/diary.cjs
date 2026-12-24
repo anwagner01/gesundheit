@@ -185,7 +185,22 @@ proc.stderr.on("data", (s) => {
     const v2 = (active) => fetch(base+"api.php?watch=2&profile=Josi",{
       method:"POST",headers,body:JSON.stringify({day:"today",unit:"kcal",active})
     })
-    assert.equal((await v2("")).status,422)
+    for (const [value,message] of [
+      [undefined,/fehlt das Feld active/],["",/Keine Summe/],[0,/Summe ist 0/],
+      [["21","23"],/einzelne Zahl/],["1\n2",/einzelne Zahl/],["55 kJ",/Einheiten/],
+      ["-2",/Bereich/],["120000",/Bereich/]
+    ]) {
+      const rejected=await v2(value)
+      assert.equal(rejected.status,422)
+      assert.match(await rejected.text(),message)
+    }
+    await p.reload()
+    await check("1.349 kcal")
+    for (const sample of ["1.234,25 kcal","1,234.25 kcal",["1 234,25 kcal"]]) {
+      assert.equal((await v2(sample)).status,200)
+      await p.reload()
+      await check("2.483 kcal")
+    }
     const result=await v2("451,25 kcal")
     assert.equal(await result.text(),"Aktive Energie gespeichert.")
     await p.reload()
