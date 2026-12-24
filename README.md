@@ -38,7 +38,7 @@ Für Erwachsene mit Profilangaben nutzt die App die [Mifflin-St.-Jeor-Formel](ht
 
 Auf jedem iPhone „Apple Watch verbinden“ öffnen, die signierte Datei des eigenen Profils laden und öffnen. Beim ersten Start im Heim-WLAN die benötigten Zugriffe erlauben. Für Folgeläufe auf jedem Gerät eine persönliche Automation einrichten, beispielsweise beim Öffnen von Fitness. Diese persönliche Automation gehört nicht zur signierten Datei.
 
-Der Kurzbefehl summiert die heutigen aktiven Kalorien aller Health-Quellen. Bei überlappenden Quellen mit dem Bewegungsring vergleichen. Version 2 gibt die Einheit kcal vor und sendet nur die Summe und ihre Einheit an den Hub. Die Mitteilung zeigt die Antwort des Servers. Bei einem Update den vorhandenen Kurzbefehl auf dem iPhone ersetzen. Der Server ordnet den Wert dem aktuellen Tag in Europe/Berlin zu. Wiederholte Anfragen ersetzen den aktiven Tageswert. Kein direkter HealthKit-Zugriff über die Webseite.
+Der Kurzbefehl summiert die heutigen aktiven Kalorien aller Health-Quellen. Bei überlappenden Quellen mit dem Bewegungsring vergleichen. Version 3 rundet die Tagessumme auf dem iPhone vor der Übertragung auf ganze kcal. Der Server verwirft ungültige Werte. Die Mitteilung zeigt die Antwort des Servers. Bei einem Update den vorhandenen Kurzbefehl auf dem iPhone ersetzen. Der Server ordnet den Wert dem aktuellen Tag in Europe/Berlin zu. Wiederholte Anfragen ersetzen den aktiven Tageswert. Kein direkter HealthKit-Zugriff über die Webseite.
 
 ### Wartung
 

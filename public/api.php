@@ -4,7 +4,7 @@ header('Content-Type: application/json');
 header('Cache-Control: no-store');
 ini_set('display_errors','0');
 function respond($data, $code=200) {
-    if (($_GET['watch']??'')==='2') {
+    if (in_array($_GET['watch']??'', ['2','3'],true)) {
         header('Content-Type: text/plain; charset=utf-8');
         http_response_code($code);
         if (!empty($data['saved'])) echo 'Aktive Energie gespeichert.';
@@ -68,6 +68,19 @@ function watchEnergy(array $in,bool $shortcut): float {
     $units=['kcal'=>1,'cal'=>1,'kilocalories'=>1,'kilokalorien'=>1,'kj'=>4.184,'kilojoules'=>4.184,'kilojoule'=>4.184];
     if (!isset($units[$unit])) watchError('unit','Einheit fehlt oder ist unbekannt. Bitte kcal wählen.');
     $received=is_string($raw) ? trim($raw) : $raw;
+    if (($_GET['watch']??'')==='3') {
+        if (!$shortcut || $unit!=='kcal') watchError('contract','Bitte den Kurzbefehl V3 mit kcal verwenden.');
+        // V3 rounds on the phone. German and English grouping marks are safe only here.
+        if (is_string($raw)) {
+            $raw=trim($raw);
+            if (preg_match('/^[1-9]\d?[., \x{00a0}\x{202f}]\d{3}$/uD',$raw)) {
+                $raw=preg_replace('/\D/u','',$raw);
+            }
+        }
+        if (!is_scalar($raw) || is_bool($raw) || !preg_match('/^\d{1,5}$/D',(string)$raw)) {
+            watchError('not_whole','Keine gültige ganze kcal-Summe erhalten. Nichts gespeichert. Bitte den Schritt „Runden“ prüfen.');
+        }
+    }
     if (is_string($raw)) {
         $raw=trim($raw);
         if (preg_match('/\s*(kcal|cal|kilocalories|kilokalorien|kj|kilojoules?)$/iu',$raw,$end)) {

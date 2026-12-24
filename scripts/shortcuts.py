@@ -35,7 +35,7 @@ def build(profile):
         return dict(Type='ActionOutput', OutputUUID=key, OutputName=output)
 
     add('comment', '', WFCommentActionText=(
-        f'Gemeinsam fit · {profile}\nNur im Heim-WLAN verwenden. Sendet die Summe der heutigen aktiven '
+        f'Gemeinsam fit · {profile} · V3\nNur im Heim-WLAN verwenden. Sendet die Summe der heutigen aktiven '
         'Energie aus Apple Health an gesundheit.wagner.home (HTTP). Bei mehreren Quellen mit dem roten Ring vergleichen.'))
     filters = [
         dict(Bounded=True, Operator=4, Property='Type', Removable=False,
@@ -52,11 +52,14 @@ def build(profile):
                  WFInput=attachment(samples))
     # Calculate Statistics uses Input, unlike Get Details of Health Samples.
     total = add('statistics', 'Sum', WFStatisticsOperation='Sum', Input=attachment(values))
-    endpoint = 'http://gesundheit.wagner.home/api.php?watch=2&profile=' + profile
+    # Keep fractional Health values until after summation. Serialize only whole kcal.
+    rounded = add('round', 'Rounded Number', WFInput=attachment(total),
+                  WFRoundMode='Normal', WFRoundDecimalPlaces=0)
+    endpoint = 'http://gesundheit.wagner.home/api.php?watch=3&profile=' + profile
     response = add('downloadurl', 'Contents of URL', WFURL=token(endpoint), WFHTTPMethod='POST',
                    WFHTTPHeaders=dictionary(**{'X-Fit':'1'}), WFHTTPBodyType='JSON',
-                   WFJSONValues=dictionary(active=total, unit='kcal', day='today'))
-    add('notification', '', WFNotificationActionTitle='Gemeinsam fit · '+profile,
+                   WFJSONValues=dictionary(active=rounded, unit='kcal', day='today'))
+    add('notification', '', WFNotificationActionTitle='Gemeinsam fit V3 · '+profile,
         WFNotificationActionBody=token(response), WFNotificationActionSound=False)
     return dict(WFWorkflowActions=actions, WFWorkflowClientVersion='3036.0.4',
                 WFWorkflowMinimumClientVersion=900, WFWorkflowMinimumClientVersionString='900',

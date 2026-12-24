@@ -20,13 +20,16 @@ class ShortcutTests(unittest.TestCase):
             self.assertEqual(details['WFInput']['Value']['OutputUUID'], samples['UUID'])
             stats = actions['statistics']
             self.assertEqual(stats['Input']['Value']['OutputUUID'], details['UUID'])
+            rounded = actions['round']
+            self.assertEqual(rounded['WFInput']['Value']['OutputUUID'],stats['UUID'])
+            self.assertEqual(rounded['WFRoundDecimalPlaces'],0)
             send = actions['downloadurl']
             self.assertEqual(send['WFURL']['Value']['string'],
-                             'http://gesundheit.wagner.home/api.php?watch=2&profile='+profile)
+                             'http://gesundheit.wagner.home/api.php?watch=3&profile='+profile)
             self.assertEqual(send['WFHTTPMethod'], 'POST')
             fields = {item['WFKey']['Value']['string']: item['WFValue']['Value']
                       for item in send['WFJSONValues']['Value']['WFDictionaryFieldValueItems']}
-            self.assertEqual(fields['active']['attachmentsByRange']['{0, 1}']['OutputUUID'],stats['UUID'])
+            self.assertEqual(fields['active']['attachmentsByRange']['{0, 1}']['OutputUUID'],rounded['UUID'])
             self.assertEqual(fields['unit']['string'], 'kcal')
             self.assertEqual(fields['day']['string'], 'today')
             message = actions['notification']['WFNotificationActionBody']['Value']
