@@ -57,7 +57,7 @@ if (isset($in['family'])) validateEntries($in['family'],[]);
 if (isset($in['personal'])) {
     $data=$in['personal'];
     validateEntries($data['logs']??null,['kg','steps','min','active']);
-    validateEntries($data['food']??[],['amount','kcal','fat','carbs','protein','planId']);
+    validateEntries($data['food']??[],['amount','kcal','fat','carbs','protein','planId','pendingRecipe','estimated']);
     if (!is_array($data['goals']??null) || count($data['goals'])!==3 || !validNumber($data['base']??null)) respond([],422);
     foreach ($data['goals'] as $g) if (!validNumber($g)) respond([],422);
 }
@@ -103,5 +103,26 @@ if (getenv('FIT_RECIPE_URL')) {
         $recipes=array_column($plan['recipes'],null,'id');
         $out['meals']=array_map(fn($m)=>$m+($recipes[$m['id']]??[]),$plan['meals']);
     } catch (Throwable $e) { $out['offline']=true; }
+}
+// Finalize incomplete snapshots once. Never recalculate previously recorded meals.
+if (isset($recipes) && !empty($out['personal']['food'])) {
+    $completed=$out['personal'];
+    foreach ($completed['food'] as $i=>$meal) {
+        $recipeId=$meal['pendingRecipe']??null;
+        $dish=$recipes[$recipeId]??null;
+        if (!$dish || !isset($dish['kcal'],$dish['protein'],$dish['carbs'],$dish['fat'])) continue;
+        foreach (['kcal','protein','carbs','fat'] as $key) $meal[$key]??=(float)$dish[$key];
+        $meal['estimated']=(int)$dish['estimated'];
+        unset($meal['pendingRecipe']);
+        $completed['food'][$i]=$meal;
+    }
+    if ($completed!==$out['personal']) {
+        $finish=$db->prepare('UPDATE profiles SET body=?,version=version+1 WHERE name=? AND version=?');
+        $finish->execute([json_encode($completed),$user,$out['personalVersion']]);
+        if ($finish->rowCount()) {
+            $out['personal']=$completed;
+            $out['personalVersion']++;
+        }
+    }
 }
 respond($out);

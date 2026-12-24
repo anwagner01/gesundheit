@@ -74,8 +74,15 @@ function balanceText(b, value) {
     ? "Ausgeglichen"
     : num(Math.abs(diff)) + (diff > 0 ? " kcal übrig" : " kcal Überschuss");
 }
+function sourceLabel(dish) {
+  if (!dish) return "";
+  if (dish.pendingRecipe || (dish.id && dish.kcal == null))
+    return " · Schätzung ausstehend";
+  return Number(dish.estimated) ? " · KI-Schätzung" : "";
+}
 function chooseRecipe(id) {
   const dish = state.recipes?.find((x) => Number(x.id) === Number(id));
+  $("#source").textContent = sourceLabel(dish);
   for (const key of ["name", ...Object.keys(nutrients)])
     dialog.querySelector('[name="' + key + '"]').value =
       key === "name" ? (dish?.title ?? "") : (dish?.[key] ?? "");
@@ -90,7 +97,7 @@ function foodEntry(day, index = -1, planId = null) {
  ${!meal && state.recipes?.length ? `<label>Aus dem Rezeptbuch<select name="recipe" onchange="chooseRecipe(this.value)"><option value="">Eigene Eingabe</option>${state.recipes.map((x) => `<option value="${Number(x.id)}">${esc(x.title)}</option>`).join("")}</select></label>` : ""}
  <label>Gericht, Snack oder Getränk<input name="name" maxlength="255" required value="${esc(meal?.name || meal?.title || meal?.slot || "")}" placeholder="z. B. Apfel und Joghurt"></label>
  <label>Meine Portionen · ${fmt(day)}<input name="amount" type="number" step="0.01" min="0.01" max="100" required value="${esc(old?.amount ?? 1)}"></label>
- <small>Werte für eine Portion. Unbekannte Angaben leer lassen.</small>
+ <small>Werte pro Portion<span id="source">${sourceLabel(meal)}</span>. Unbekannte Angaben leer lassen.</small>
  <div class="nutrients">${Object.entries(nutrients)
    .map(
      ([k, label]) =>
@@ -119,6 +126,19 @@ function foodEntry(day, index = -1, planId = null) {
               : null),
         };
         for (const k in nutrients) x[k] = optional(b[k]);
+        const source =
+          meal || state.recipes?.find((v) => Number(v.id) === Number(b.recipe));
+        if (source) {
+          x.estimated = Number(source.estimated) || 0;
+          const pending = Number(source.pendingRecipe || source.id);
+          if (
+            pending &&
+            Object.keys(nutrients).some(
+              (k) => source[k] == null && x[k] == null,
+            )
+          )
+            x.pendingRecipe = pending;
+        }
         food.push(x);
       }
       return save("personal", { ...p, food });
@@ -146,7 +166,8 @@ function diary(day) {
           " × Portion · " +
           (x.kcal == null
             ? "Kalorien fehlen"
-            : amountText(x.amount * x.kcal) + " kcal"),
+            : amountText(x.amount * x.kcal) + " kcal") +
+          sourceLabel(x),
         `foodEntry('${day}',${p.food.indexOf(x)})`,
       ),
     )
@@ -170,7 +191,7 @@ function diary(day) {
  ${b.eaten.some((x) => Object.keys(nutrients).some((k) => x[k] == null)) ? "<p>≥ zeigt nur bekannte Werte. Ergänze fehlende Angaben direkt im Eintrag.</p>" : ""}
  <h3>Gegessen</h3>${food || "<p>Noch kein Essen eingetragen.</p>"}
  <div class="row"><h3>Noch geplant</h3><a href="${book}planner.php?week=${monday(day)}" target="_blank" rel="noopener">Rezeptbuch ↗</a></div>
- ${state.offline ? "<p>Rezeptbuch gerade nicht erreichbar.</p>" : extra ? b.pending.map((x) => `<div class="item"><span>${esc(x.title || x.slot)}<small>${esc(x.slot)} · ${x.kcal == null ? "Kalorien fehlen" : amountText(+x.kcal) + " kcal pro Portion"}</small>${x.id ? `<a target="_blank" rel="noopener" href="${book}edit_recipe.php?id=${Number(x.id)}#nutrition">Nährwerte bearbeiten ↗</a>` : ""}</span><button onclick="foodEntry('${day}',-1,${Number(x.planId)})">Gegessen?</button></div>`).join("") : "<p>Keine weiteren Mahlzeiten geplant.</p>"}
+ ${state.offline ? "<p>Rezeptbuch gerade nicht erreichbar.</p>" : extra ? b.pending.map((x) => `<div class="item"><span>${esc(x.title || x.slot)}<small>${esc(x.slot)} · ${x.kcal == null ? "Kalorien fehlen" : amountText(+x.kcal) + " kcal pro Portion"}${sourceLabel(x)}</small>${x.id ? `<a target="_blank" rel="noopener" href="${book}recipe.php?id=${Number(x.id)}">Zum Rezept ↗</a>` : ""}</span><button onclick="foodEntry('${day}',-1,${Number(x.planId)})">Gegessen?</button></div>`).join("") : "<p>Keine weiteren Mahlzeiten geplant.</p>"}
  ${extra ? `<div class="forecast">Mit je einer weiteren Portion pro geplantem Gericht · ${b.forecast == null ? "Kalorien fehlen" : num(Math.round(b.forecast)) + " kcal insgesamt · " + balanceText(b, b.forecast)}</div>` : ""}
  </section>`;
 }

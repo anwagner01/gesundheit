@@ -302,7 +302,7 @@ function meals(day) {
     list
       ?.map(
         (x) =>
-          `<a class="meal" href="${book}${x.id ? "recipe.php?id=" + Number(x.id) : "planner.php?week=" + date(week() + offset)}" target="_blank" rel="noopener"><b>${esc(x.title || x.slot)}</b><small>${esc(x.slot)} · ${num(+x.portions)} Portionen${state.demo ? " · Beispiel" : x.kcal == null ? " · Kalorien fehlen" : " · " + amountText(+x.kcal) + " kcal je Portion"}</small></a>`,
+          `<a class="meal" href="${book}${x.id ? "recipe.php?id=" + Number(x.id) : "planner.php?week=" + date(week() + offset)}" target="_blank" rel="noopener"><b>${esc(x.title || x.slot)}</b><small>${esc(x.slot)} · ${num(+x.portions)} Portionen${state.demo ? " · Beispiel" : x.kcal == null ? " · Kalorien fehlen" : " · " + amountText(+x.kcal) + " kcal je Portion"}${sourceLabel(x)}</small></a>`,
       )
       .join("") ||
     `<small>${state.offline ? "Rezeptbuch nicht erreichbar" : state.meals ? "Noch nichts geplant" : "Rezeptbuch noch nicht verbunden"}</small>`

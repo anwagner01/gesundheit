@@ -88,6 +88,49 @@ proc.stderr.on("data", (s) => {
     await fill("kcal", "");
     await click("Als gegessen speichern");
     await check("Kalorien fehlen");
+    const fixture = JSON.parse(fs.readFileSync(dir + "/test.json"));
+    fixture.recipes.push({
+      id: 102,
+      title: "Pasta",
+      kcal: null,
+      protein: null,
+      carbs: null,
+      fat: null,
+    });
+    fs.writeFileSync(dir + "/test.json", JSON.stringify(fixture));
+    await p.reload();
+    await click("Essen");
+    await p.selectOption("dialog select", "102");
+    await fill("protein", "15");
+    await click("Als gegessen speichern");
+    await p
+      .getByText(/Schätzung ausstehend/)
+      .first()
+      .waitFor();
+    const getFood = async () =>
+      (await (await fetch(base + "api.php?profile=Josi")).json()).personal.food;
+    assert.equal((await getFood())[1].pendingRecipe, 102);
+    Object.assign(fixture.recipes[1], {
+      kcal: "410.00",
+      protein: 12,
+      carbs: 50,
+      fat: 18,
+      estimated: 15,
+    });
+    fs.writeFileSync(dir + "/test.json", JSON.stringify(fixture));
+    const [first, second] = await getFood();
+    assert.equal(first.kcal, null);
+    assert.equal(second.kcal, 410);
+    assert.equal(second.protein, 15);
+    assert.equal(second.pendingRecipe, undefined);
+    fixture.recipes[1].kcal = 800;
+    fs.writeFileSync(dir + "/test.json", JSON.stringify(fixture));
+    assert.equal((await getFood())[1].kcal, 410);
+    await p.reload();
+    await p
+      .getByText(/KI-Schätzung/)
+      .first()
+      .waitFor();
     console.log(
       "Verified diary, portions, balance, watch import, profile separation and empty nutrition.",
     );
