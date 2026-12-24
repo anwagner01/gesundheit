@@ -131,6 +131,57 @@ proc.stderr.on("data", (s) => {
       .getByText(/KI-Schätzung/)
       .first()
       .waitFor();
+    const wday = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Europe/Berlin",
+    }).format(new Date());
+    const profile = await (await fetch(base + "api.php?profile=Josi")).json();
+    const personal = {
+      ...profile.personal,
+      body: { sex: "f", age: 40, height: 160, pal: 1.4 },
+      logs: [{ day: wday, kg: 60 }],
+    };
+    const headers = { "X-Fit": "1", "Content-Type": "application/json" };
+    assert.equal(
+      (
+        await fetch(base + "api.php?profile=Josi", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            personal,
+            personalVersion: profile.personalVersion,
+          }),
+        })
+      ).status,
+      200,
+    );
+    await p.goto(base + "#heute");
+    await p.reload();
+    await check("1.735 kcal");
+    await click("Eintrag");
+    await fill("v0", "61");
+    await click("Speichern");
+    await check("1.749 kcal");
+    await click("Apple Watch verbinden");
+    const link = await p.locator("dialog a").getAttribute("href");
+    assert.equal(link, "shortcut.php?profile=Josi");
+    const sync = async (active, unit) =>
+      fetch(base + "api.php?profile=Josi&watch=1", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ active, unit, day: "today" }),
+      });
+    assert.equal((await sync("", "kcal")).status, 422);
+    assert.equal((await sync("430,25", "kcal")).status, 200);
+    await p.reload();
+    await check("1.679 kcal");
+    assert.equal((await sync("418,4", "kJ")).status, 200);
+    await p.reload();
+    await check("1.349 kcal");
+    assert.equal((await sync("900", "g")).status, 422);
+    assert.equal(
+      (await fetch(base + "shortcut.php?profile=invalid")).status,
+      404,
+    );
     console.log(
       "Verified diary, portions, balance, watch import, profile separation and empty nutrition.",
     );

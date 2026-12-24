@@ -7,47 +7,89 @@ const nutrients = {
 let diaryDay = date();
 const amountText = (x) => num(Math.round(x * 100) / 100);
 const optional = (v) => (v === "" ? null : Number(v));
+function energyFor(day) {
+  const body = p.body;
+  const kg = sorted(p.logs).find((x) => x.day <= day && x.kg > 0)?.kg;
+  const rest =
+    body && kg
+      ? 10 * kg +
+        6.25 * body.height -
+        5 * body.age +
+        (body.sex === "m" ? 5 : -161)
+      : p.base;
+  const active = log(day)?.active;
+  const estimated = active == null && !!body && !!rest;
+  const budget =
+    rest && (estimated || active != null)
+      ? Math.round(estimated ? rest * body.pal : rest + active)
+      : null;
+  return { kg, rest, active, budget, estimated };
+}
 function energySettings(day) {
-  const x = log(day);
+  const body = p.body;
+  const { kg, rest, active } = energyFor(day);
+  const current = log(day);
   modal(
-    "Tagesbedarf",
-    `<label>Ruheenergie für 24 Stunden (kcal)<input type="number" min="1" max="50000" name="base" value="${p.base ?? ""}"></label>
- <small>Gilt als Basis für dein Profil. Nutze z. B. die Ruheenergie eines typischen vollständigen Tages aus Apple Health. Keine Aktivität einrechnen.</small>
- <label>Aktive Energie · ${fmt(day)} (kcal)<input type="number" name="active" min="0" max="50000" value="${x?.active ?? ""}"></label>
- <small>Trage den bisherigen Tageswert vom roten Bewegungsring ein. Schritte und Trainings werden nicht noch einmal addiert.</small>
- ${state.shared ? '<button type="button" onclick="watchGuide()">Apple Watch verbinden →</button>' : ""}`,
+    "Mein Tagesbedarf",
+    `
+ ${
+   body
+     ? `<p>${kg ? num(kg) + " kg · " + num(Math.round(rest)) + " kcal Ruheenergie" : "Noch kein Gewicht für diesen Tag"}</p>
+ <div class="nutrients">
+ <label>Alter in Jahren<input name="age" type="number" min="18" max="120" required value="${body.age}"></label>
+ <label>Größe in cm<input name="height" type="number" min="80" max="250" step="0.1" required value="${body.height}"></label>
+ <label>Formel für<select name="sex"><option value="f" ${body.sex === "f" ? "selected" : ""}>Frauen</option><option value="m" ${body.sex === "m" ? "selected" : ""}>Männer</option></select></label>
+ <label>Aktivitätsfaktor<input name="pal" type="number" min="1" max="2.5" step="0.05" required value="${body.pal}"></label>
+ </div>
+ <small>Die Mifflin-St.-Jeor-Formel nutzt das zuletzt eingetragene Gewicht bis zu diesem Tag. Ohne Aktivitätsdaten schätzen wir den Tagesbedarf mit deinem Faktor (1,4 für überwiegend sitzende Tätigkeit). Änderungen an den Profileinstellungen gelten für alle Tage.</small>
+ <button type="button" onclick="entry(date())">Gewicht aktualisieren →</button>`
+     : `<label>Ruheenergie für 24 Stunden (kcal)<input type="number" min="1" max="50000" name="base" value="${p.base ?? ""}"></label>`
+ }
+ <label>Aktive Energie · ${fmt(day)} (kcal)<input type="number" name="active" min="0" max="50000" value="${active ?? ""}"></label>
+ <small>Mit Tageswert gilt Ruheenergie plus bisherige aktive Energie. Schritte, Trainings und Aktivitätsfaktor kommen dann nicht zusätzlich dazu.</small>`,
     (b) => {
-      const active = optional(b.active);
-      const logs = p.logs.filter((v) => v.day !== day);
-      if (x || active !== null)
+      const next = optional(b.active);
+      const logs = p.logs.filter((x) => x.day !== day);
+      if (current || next != null)
         logs.push({
-          ...x,
+          ...current,
           day,
-          active,
-          watch: x?.active === active && !!x?.watch,
+          active: next,
+          watch: current?.active === next && !!current?.watch,
         });
-      return save("personal", { ...p, base: optional(b.base), logs });
+      return save("personal", {
+        ...p,
+        logs,
+        ...(body
+          ? {
+              body: { sex: b.sex, height: +b.height, age: +b.age, pal: +b.pal },
+            }
+          : { base: optional(b.base) }),
+      });
     },
   );
 }
 function watchGuide() {
   modal(
     "Apple Watch",
-    `<p>Optionaler Import für ${user} im Heim-WLAN. Auf deinem iPhone einen Kurzbefehl anlegen.</p>
- <ol><li>In Health die heutigen Messwerte der aktiven Energie suchen. Nur die eigene Watch als Quelle wählen und die Werte in kcal summieren.</li><li>Aktuelles Datum als yyyy-MM-dd formatieren.</li>
- <li>„Inhalte von URL abrufen“ mit POST und folgendem Ziel anlegen.</li></ol>
- <input aria-label="Importadresse" readonly onclick="this.select()" value="http://gesundheit.wagner.home/api.php?watch=1&amp;profile=${user}">
- <p>Header <b>X-Fit</b> mit Wert <b>1</b>. JSON-Felder <b>day</b> (Datum als Text) und <b>active</b> (Summe als Zahl). Zugriff auf Health am iPhone erlauben.</p>
- <small>Nur im vertrauten Heimnetz verwenden. Übertragung per HTTP ohne Passwort. Jeder Import ersetzt den Tageswert. Prüfe ihn mit dem Bewegungsring. Bei einer Abweichung manuell korrigieren.</small>`,
+    `<p>Dieser Kurzbefehl sendet die heutige aktive Energie aus Apple Health an das Profil <b>${user}</b>.</p>
+ <a class="primary" href="shortcut.php?profile=${user}">Kurzbefehl für ${user} laden</a>
+ <ol><li>Auf dem iPhone die geladene Datei öffnen und „Kurzbefehl hinzufügen“ wählen.</li>
+ <li>Im Heim-WLAN einmal starten und die Zugriffe auf Health und den Familienhub erlauben.</li>
+ <li>Für automatische Übertragungen in Kurzbefehle unter „Automation“ auf + tippen. „App“ wählen, „Fitness“ auswählen, „Wird geöffnet“ und „Sofort ausführen“ aktivieren. Dann „Gemeinsam fit - ${user}“ wählen.</li></ol>
+ <small>Öffne Fitness zu Hause und vergleiche den ersten Wert mit dem roten Ring. Mehrere Datenquellen in Health können zu Abweichungen führen. Der Import ersetzt den Tageswert. Nur im vertrauten Heim-WLAN verwenden (HTTP).</small>`,
   );
+}
+function watchStatus() {
+  const last = sorted(p.logs).find((x) => x.watch && x.synced);
+  return `<button class="watchLink" onclick="watchGuide()">${last ? "Apple Health · " + fmt(last.day) + " · " + new Date(last.synced).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "Apple Watch verbinden"} ${icon("next")}</button>`;
 }
 function dayBalance(day) {
   const eaten = (p.food || []).filter((x) => x.day === day);
   const pending = (state.meals || []).filter(
     (x) => x.day === day && !eaten.some((v) => v.planId === Number(x.planId)),
   );
-  const active = log(day)?.active;
-  const budget = p.base && active != null ? p.base + active : null;
+  const energy = energyFor(day);
   function total(items, key) {
     return items.reduce((sum, x) => sum + (x[key] ?? 0) * (x.amount ?? 1), 0);
   }
@@ -56,8 +98,7 @@ function dayBalance(day) {
   return {
     eaten,
     pending,
-    active,
-    budget,
+    ...energy,
     intake,
     total,
     complete: known(eaten),
@@ -176,11 +217,12 @@ function diary(day) {
  <div class="row"><h2>${day === date() ? "Heute" : fmt(day)} · Ernährung</h2><button class="primary" onclick="foodEntry('${day}')">${icon("plus")} Essen</button></div>
  <div class="budget">
  <div><small>Gegessen</small><strong>${b.complete ? "" : "≥ "}${num(Math.round(b.intake))} kcal</strong></div>
- <button onclick="energySettings('${day}')"><small>Tagesbedarf (ca.) ${icon("edit")}</small><strong>${b.budget == null ? "Einrichten" : num(b.budget) + " kcal"}</strong></button>
+ <button onclick="energySettings('${day}')"><small>${b.estimated ? "Tagesbedarf (ca.)" : "Tagesbedarf bisher"} ${icon("edit")}</small><strong>${b.budget == null ? "Einrichten" : num(b.budget) + " kcal"}</strong></button>
  <div><small>Aktuelle Bilanz</small><strong>${balanceText(b, b.complete ? b.intake : null)}</strong></div>
  </div>
  ${b.budget != null && b.complete ? `<progress value="${Math.min(b.intake, b.budget)}" max="${b.budget}"></progress>` : ""}
- <button class="energy" onclick="energySettings('${day}')">${p.base ? num(p.base) + " kcal Ruheenergie" : "Ruheenergie festlegen"} + ${b.active == null ? "aktive kcal ergänzen" : num(b.active) + " kcal aktiv"}${log(day)?.watch ? " · Apple Watch" : ""} ${icon("edit")}</button>
+ <div class="row energyRow"><button class="energy" onclick="energySettings('${day}')">${b.rest ? num(Math.round(b.rest)) + " kcal Ruheenergie" : "Ruheenergie festlegen"} ${b.estimated ? "× " + num(p.body.pal) + " (geschätzt)" : b.active == null ? "+ aktive kcal ergänzen" : "+ " + num(b.active) + " kcal aktiv"}${log(day)?.watch ? " · Apple Health" : ""} ${icon("edit")}</button>
+ ${state.shared && day === date() ? watchStatus() : ""}</div>
  <div class="macros">${Object.keys(nutrients)
    .slice(1)
    .map(

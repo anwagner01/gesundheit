@@ -1,0 +1,71 @@
+"""Generate unsigned Apple Shortcuts. Sign separately with macOS shortcuts sign."""
+import plistlib
+import sys
+import uuid
+from pathlib import Path
+
+
+def state(kind, value):
+    return {'WFSerializationType': kind, 'Value': value}
+
+
+def attachment(value):
+    return state('WFTextTokenAttachment', value)
+
+
+def token(value):
+    if isinstance(value, str):
+        return state('WFTextTokenString', {'string': value})
+    return state('WFTextTokenString', {'string': '\ufffc', 'attachmentsByRange': {'{0, 1}': value}})
+
+
+def dictionary(**fields):
+    items = [dict(WFItemType=0, WFKey=token(key), WFValue=token(value))
+             for key, value in fields.items()]
+    return state('WFDictionaryFieldValue', {'WFDictionaryFieldValueItems': items})
+
+
+def build(profile):
+    actions = []
+
+    def add(identifier, output, **params):
+        key = str(uuid.uuid4()).upper()
+        actions.append(dict(WFWorkflowActionIdentifier='is.workflow.actions.' + identifier,
+                            WFWorkflowActionParameters=dict(UUID=key, **params)))
+        return dict(Type='ActionOutput', OutputUUID=key, OutputName=output)
+
+    add('comment', '', WFCommentActionText=(
+        f'Gemeinsam fit · {profile}\nNur im Heim-WLAN verwenden. Sendet die Summe der heutigen aktiven '
+        'Energie aus Apple Health an gesundheit.wagner.home (HTTP). Bei mehreren Quellen mit dem roten Ring vergleichen.'))
+    filters = [
+        dict(Bounded=True, Operator=4, Property='Type', Removable=False,
+             Values=dict(Enumeration=state('WFStringSubstitutableState', 'Active Calories'))),
+        dict(Bounded=True, Operator=1002, Property='Start Date', Removable=False,
+             Values=dict(Number='7', Unit=16))
+    ]
+    samples = add('filter.health.quantity', 'Health Samples',
+                  WFContentItemFilter=state('WFContentPredicateTableTemplate', dict(
+                      WFActionParameterFilterPrefix=1, WFContentPredicateBoundedDate=False,
+                      WFActionParameterFilterTemplates=filters)), WFContentItemLimitEnabled=False)
+    values = add('properties.health.quantity', 'Value', WFContentItemPropertyName='Value',
+                 WFInput=attachment(samples))
+    total = add('statistics', 'Sum', WFStatisticsOperation='Sum', WFInput=attachment(values))
+    first = add('getitemfromlist', 'Item from List', WFItemSpecifier='First Item', WFInput=attachment(samples))
+    unit = add('properties.health.quantity', 'Unit', WFContentItemPropertyName='Unit', WFInput=attachment(first))
+    url = add('url', 'URL', WFURLActionURL='http://gesundheit.wagner.home/api.php?watch=1&profile='+profile)
+    add('downloadurl', 'Contents of URL', WFURL=attachment(url), WFHTTPMethod='POST',
+        WFHTTPHeaders=dictionary(**{'X-Fit':'1'}), WFHTTPBodyType='JSON',
+        WFJSONValues=dictionary(active=total, unit=unit, day='today'))
+    return dict(WFWorkflowActions=actions, WFWorkflowClientVersion='3036.0.4',
+                WFWorkflowMinimumClientVersion=900, WFWorkflowMinimumClientVersionString='900',
+                WFWorkflowIcon=dict(WFWorkflowIconStartColor=429133823 if profile=='Andy' else 2071128575,
+                                    WFWorkflowIconGlyphNumber=61440),
+                WFWorkflowTypes=[], WFWorkflowInputContentItemClasses=[], WFWorkflowImportQuestions=[],
+                WFWorkflowHasShortcutInputVariables=False)
+
+
+if __name__ == '__main__':
+    dest = Path(sys.argv[1])
+    dest.mkdir(parents=True, exist_ok=True)
+    for name in ['Andy','Josi']:
+        (dest / f'Gemeinsam fit - {name}.shortcut').write_bytes(plistlib.dumps(build(name),fmt=plistlib.FMT_BINARY))

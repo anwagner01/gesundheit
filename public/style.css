@@ -730,3 +730,16 @@ form ol {
     padding: 9px;
   }
 }
+.energyRow {
+  flex-wrap: wrap;
+}
+.watchLink {
+  background: #e5f3ea;
+  color: #165542;
+  padding: 8px 12px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+dialog li + li {
+  margin-top: 8px;
+}

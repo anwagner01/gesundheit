@@ -30,15 +30,16 @@ Das Deployment setzt FIT_MODE=family. Andy und Josi nutzen dauerhaft getrennte P
 
 FIT_RECIPE_URL verweist im Cluster auf http://rezeptbuch-service/food_plan.php. Das Rezeptbuch liefert Rezepte und Wochenplan, die Gesundheits-App schreibt keine Änderungen ins Rezeptbuch zurück. Pro Portion werden kcal, Eiweiß, Kohlenhydrate und Fett übernommen. Beim Bestätigen speichert das Tagebuch einen eigenen Stand, sodass spätere Rezeptänderungen keine alten Einträge umrechnen.
 
-Die Tagesbilanz vergleicht verzehrte Energie mit der eingetragenen Ruheenergie für einen ganzen Tag plus bisher gemeldeter aktiver Energie. Ohne beide Angaben bleibt der Bedarf offen. Ein unvollständiges Ernährungstagebuch bildet nur erfasste Mahlzeiten ab. Die Vorschau nimmt je offener Mahlzeit eine Portion an.
+## Tagesbedarf
+
+Für Erwachsene mit Profilangaben nutzt die App die [Mifflin-St.-Jeor-Formel](https://pubmed.ncbi.nlm.nih.gov/2305711/) mit dem jüngsten Gewicht bis zum jeweiligen Tag. Das Alter ist in Jahren gespeichert und kann im Tagesbedarf aktualisiert werden. Ohne Aktivitätsdaten schätzt die App den Erhaltungsbedarf mit einem [Aktivitätsfaktor](https://www.dge.de/gesunde-ernaehrung/faq/energiezufuhr/). Bei vorliegendem Tageswert gilt Ruheenergie für 24 Stunden plus bisherige aktive Energie. Die Schätzung ist kein Abnehmziel.
 
 ## Apple Watch über das iPhone
 
-Auf jedem iPhone im Profilmenü „Apple Watch verbinden“ öffnen. Die dort angezeigte Adresse gehört zum jeweiligen Profil. Die App hat keinen direkten Zugriff auf Apple Health.
+Auf jedem iPhone „Apple Watch verbinden“ öffnen, die signierte Datei des eigenen Profils laden und öffnen. Beim ersten Start im Heim-WLAN die benötigten Zugriffe erlauben. Für Folgeläufe auf jedem Gerät eine persönliche Automation einrichten, beispielsweise beim Öffnen von Fitness. Diese persönliche Automation gehört nicht zur signierten Datei.
 
-1. In Kurzbefehle die Health-Messwerte für aktive Energie ab Tagesbeginn bis jetzt abrufen. Auf die eigene Watch als Datenquelle beschränken, alle Werte in kcal summieren. Bei fehlenden Messwerten den Kurzbefehl beenden.
-2. Aktuelles lokales Datum mit dem eigenen Format yyyy-MM-dd formatieren.
-3. „Inhalte von URL abrufen“ mit der Profiladresse einrichten. POST, Header X-Fit mit Wert 1, JSON-Felder day als formatiertes Datum und active als Zahl in kcal.
-4. Zugriff auf Health und das lokale Netzwerk erlauben. Im Heim-WLAN testen und den Tageswert mit dem Bewegungsring vergleichen. Optional als persönliche Automation ausführen. Wiederholte Anfragen ersetzen den aktiven Tageswert. Es werden keine Trainingskalorien zusätzlich addiert.
+Der Kurzbefehl summiert die heutigen aktiven Kalorien aller Health-Quellen. Bei überlappenden Quellen mit dem Bewegungsring vergleichen. Nur die Summe und ihre Einheit gehen an den Hub. Der Server ordnet den Wert dem aktuellen Tag in Europe/Berlin zu. Wiederholte Anfragen ersetzen den aktiven Tageswert. Kein direkter HealthKit-Zugriff über die Webseite.
 
-[Apple zu Kurzbefehlen und Gesundheitsdaten](https://support.apple.com/de-de/guide/shortcuts/apd5c2bd430f/ios) · [HTTP-Anfragen in Kurzbefehlen](https://support.apple.com/de-de/guide/shortcuts/apd58d46713f/ios)
+### Wartung
+
+Mit `python3 scripts/shortcuts.py /tmp/fit-unsigned` die Arbeitsdateien erzeugen. Beide auf macOS mit `shortcuts sign --mode anyone --input … --output …` signieren. Die signierten Dateien gehören als Andy.shortcut und Josi.shortcut auf das persistente Volume /var/www/data, außerhalb des öffentlichen Repositorys. Der Download erfolgt über shortcut.php mit dem Parameter profile. Das Volume samt SQLite-Datenbank vor einem Serverumzug sichern.

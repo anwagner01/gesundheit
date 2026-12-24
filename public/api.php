@@ -56,6 +56,14 @@ function validateEntries($rows,$keys) {
 if (isset($in['family'])) validateEntries($in['family'],[]);
 if (isset($in['personal'])) {
     $data=$in['personal'];
+    if (isset($data['body'])) {
+        $body=$data['body'];
+        if (!in_array($body['sex']??null,['f','m'],true)) respond([],422);
+        foreach (['age'=>[18,120],'height'=>[80,250],'pal'=>[1,2.5]] as $key=>[$min,$max]) {
+            $number=$body[$key]??null;
+            if (!validNumber($number)||$number<$min||$number>$max) respond([],422);
+        }
+    }
     validateEntries($data['logs']??null,['kg','steps','min','active']);
     validateEntries($data['food']??[],['amount','kcal','fat','carbs','protein','planId','pendingRecipe','estimated']);
     if (!is_array($data['goals']??null) || count($data['goals'])!==3 || !validNumber($data['base']??null)) respond([],422);
@@ -74,12 +82,27 @@ foreach (['personal'=>$user,'family'=>'family'] as $key=>$name) {
     $value=json_decode($row['body']??'null',true);
     if ($key==='personal' && isset($_GET['watch'])) {
         $day=$in['day']??null;
+        $now=new DateTimeImmutable('now',new DateTimeZone('Europe/Berlin'));
+        $shortcut=$day==='today';
+        if ($shortcut) $day=$now->format('Y-m-d');
         $energy=$in['active']??null;
+        if (is_string($energy)) {
+            $energy=preg_replace('/[\s\x{00a0}\x{202f}]/u','',$energy);
+            if (str_contains($energy,',')) $energy=str_replace(',','.',str_replace('.','',$energy));
+        }
+        if ($shortcut) {
+            $unit=strtolower(trim((string)($in['unit']??'')));
+            if (!is_numeric($energy) || $energy<=0 || !in_array($unit,['kcal','cal','kilocalories','kilokalorien','kj','kilojoules','kilojoule'],true)) {
+                respond(['error'=>'Keine aktiven Kalorien oder unbekannte Einheit. Health-Zugriff und Einheit prüfen.'],422);
+            }
+            if (in_array($unit,['kj','kilojoules','kilojoule'],true)) $energy=(float)$energy/4.184;
+        }
         if (!$shared || !isset($_GET['profile']) || !validDay($day) || !is_numeric($energy) || $energy<0 || $energy>50000) respond(['error'=>'Datum und aktive kcal prüfen'],422);
         $logs=$value['logs'];
         $index=array_search($day,array_column($logs,'day'),true);
         if ($index===false) $index=count($logs);
-        $logs[$index]=array_merge($logs[$index]??[],['day'=>$day,'active'=>round((float)$energy),'watch'=>true]);
+        $logs[$index]=array_merge($logs[$index]??[],['day'=>$day,'active'=>round((float)$energy),'watch'=>true,'synced'=>$now->format(DATE_ATOM)]);
+        if ($logs===$value['logs']) respond(['saved'=>true,'day'=>$day,'profile'=>$user]);
         $value['logs']=$logs;
         $db->prepare('UPDATE profiles SET body=?, version=version+1 WHERE name=?')->execute([json_encode($value),$user]);
         $db->exec('COMMIT');
