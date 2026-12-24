@@ -76,7 +76,8 @@ function sample(name) {
 }
 async function api(body) {
   const r = await fetch(
-    "api.php",
+    "api.php?profile=" +
+      (user || (localStorage.fitProfile === "Josi" ? "Josi" : "Andy")),
     body
       ? {
           method: "POST",
@@ -116,11 +117,15 @@ async function save(key, value) {
   if (state.demo)
     localStorage[key === "family" ? "demoFamily" : "demo" + user] =
       JSON.stringify(value);
-  else
-    state = await api({
+  else {
+    const result = await api({
       [key]: value,
       [key + "Version"]: state[key + "Version"],
     });
+    state = result;
+    p = state.personal || { logs: [], goals: [null, null, null] };
+    f = state.family || [];
+  }
   if (key === "family") f = value;
   else p = value;
 }
@@ -161,7 +166,7 @@ function signIn() {
 function account() {
   modal(
     "Mein Profil",
-    `<button type="button" onclick="goals()">${icon("flag")} Persönliche Ziele</button>${state.demo ? `<p>Demo mit Beispieldaten. Änderungen bleiben ungeschützt in diesem Browser. Bitte keine echten Gesundheitsdaten eintragen.</p><button type="button" onclick="switchUser()">Zu ${user === "Andy" ? "Josi" : "Andy"} wechseln →</button><button type="button" onclick="resetDemo()">Demo zurücksetzen</button>` : '<button type="button" onclick="logout()">Abmelden</button>'}`,
+    `<button type="button" onclick="goals()">${icon("flag")} Persönliche Ziele</button>${state.demo ? `<p>Demo mit Beispieldaten. Änderungen bleiben ungeschützt in diesem Browser. Bitte keine echten Gesundheitsdaten eintragen.</p><button type="button" onclick="switchUser()">Zu ${user === "Andy" ? "Josi" : "Andy"} wechseln →</button><button type="button" onclick="resetDemo()">Demo zurücksetzen</button>` : state.shared ? `<button type="button" onclick="switchUser()">Zu ${user === "Andy" ? "Josi" : "Andy"} wechseln →</button><button type="button" onclick="energySettings(date())">Tagesbedarf</button><button type="button" onclick="watchGuide()">Apple Watch verbinden</button><small>Beide Profile sind für alle im Heimnetz zugänglich.</small>` : '<button type="button" onclick="logout()">Abmelden</button>'}`,
   );
 }
 async function logout() {
@@ -169,7 +174,8 @@ async function logout() {
   location.reload();
 }
 function switchUser() {
-  localStorage.demoUser = user === "Andy" ? "Josi" : "Andy";
+  localStorage[state.shared ? "fitProfile" : "demoUser"] =
+    user === "Andy" ? "Josi" : "Andy";
   location.reload();
 }
 function resetDemo() {
@@ -202,8 +208,8 @@ function entry(day = date()) {
     (b) => {
       const [kg, steps, min] = vals(b),
         logs = p.logs.filter((x) => x.day !== b.day);
-      if (vals(b).some((x) => x != null))
-        logs.push({ day: b.day, kg, steps, min });
+      if (log(b.day)?.active != null || vals(b).some((x) => x != null))
+        logs.push({ ...log(b.day), day: b.day, kg, steps, min });
       return save("personal", { ...p, logs });
     },
   );
@@ -296,7 +302,7 @@ function meals(day) {
     list
       ?.map(
         (x) =>
-          `<a class="meal" href="${book}${x.id ? "recipe.php?id=" + Number(x.id) : "planner.php?week=" + date(week() + offset)}" target="_blank" rel="noopener"><b>${esc(x.title || x.slot)}</b><small>${esc(x.slot)} · ${num(+x.portions)} Portionen${state.demo ? " · Beispiel" : ""}</small></a>`,
+          `<a class="meal" href="${book}${x.id ? "recipe.php?id=" + Number(x.id) : "planner.php?week=" + date(week() + offset)}" target="_blank" rel="noopener"><b>${esc(x.title || x.slot)}</b><small>${esc(x.slot)} · ${num(+x.portions)} Portionen${state.demo ? " · Beispiel" : x.kcal == null ? " · Kalorien fehlen" : " · " + amountText(+x.kcal) + " kcal je Portion"}</small></a>`,
       )
       .join("") ||
     `<small>${state.offline ? "Rezeptbuch nicht erreichbar" : state.meals ? "Noch nichts geplant" : "Rezeptbuch noch nicht verbunden"}</small>`
@@ -325,12 +331,13 @@ function plan() {
   return `<section><div class="row"><button aria-label="Vorige Woche" onclick="offset-=7;render()" ${offset <= -7 ? "disabled" : ""}>←</button><h2>${fmt(date(start))} – ${fmt(date(start + 6))}</h2><button aria-label="Nächste Woche" onclick="offset+=7;render()" ${offset >= 21 ? "disabled" : ""}>→</button></div>
  ${Array.from({ length: 7 }, (_, i) => {
    const d = date(start + i);
-   return `<div class="plan ${d === date() ? "current" : ""}"><b>${fmt(d, { weekday: "short", day: "numeric", month: "numeric" })}</b><div>${meals(d)}</div><span>${f
+   const balance = dayBalance(d);
+   return `<div class="plan ${d === date() ? "current" : ""}"><b>${fmt(d, { weekday: "short", day: "numeric", month: "numeric" })}</b><div>${meals(d)}</div><span>${!state.demo && d <= date() ? `<button class="daylink" onclick="diaryDay='${d}';render();document.querySelector('.diary').scrollIntoView()">${balance.complete ? "" : "≥ "}${num(Math.round(balance.intake))} kcal · ${balanceText(balance, balance.complete ? balance.intake : null)} →</button>` : ""}${f
      .filter((x) => x.day === d)
      .map((x) => esc(x.name))
      .join(", ")}</span></div>`;
  }).join("")}
- <div class="links"><a href="${book}planner.php?week=${date(start)}">Wochenplan bearbeiten ↗</a><a href="${book}shopping_list.php?week=${date(start)}">Einkaufsliste ↗</a></div></section>`;
+ <div class="links"><a href="${book}planner.php?week=${date(start)}">Wochenplan bearbeiten ↗</a><a href="${book}shopping_list.php?week=${date(start)}">Einkaufsliste ↗</a></div></section>${state.demo ? "" : `<label class="picker">Ernährungstagebuch<input aria-label="Tag wählen" type="date" value="${diaryDay}" max="${date()}" onchange="if(this.value&&this.validity.valid){diaryDay=this.value;render()}"></label>${diary(diaryDay)}`}`;
 }
 function render() {
   if (state.locked) return login();
@@ -351,7 +358,9 @@ function render() {
  ${
    today
      ? cards() +
-       `<div class="grid">${chart()}${challenge()}</div><section class="dinner"><div class="title">${icon("food")} Heute im Speiseplan</div><div>${meals(date())}</div><a href="#wochenplan">Wochenplan ${icon("next")}</a></section>`
+       (state.demo
+         ? `<div class="grid">${chart()}${challenge()}</div><section class="dinner"><div class="title">${icon("food")} Heute im Speiseplan</div><div>${meals(date())}</div><a href="#wochenplan">Wochenplan ${icon("next")}</a></section>`
+         : diary(date()) + `<div class="grid">${chart()}${challenge()}</div>`)
      : family
        ? `<div class="grid"><section><h2>Gemeinsam erlebt</h2>${
            sorted(f)
@@ -368,7 +377,7 @@ function render() {
          ? history()
          : plan()
  }
- <footer>${state.demo ? "Demo · Beispieldaten im Browser · Keine echten Gesundheitsdaten eingeben" : "Manuelle Einträge · " + user} · <button onclick="account()">Profil verwalten</button></footer>`;
+ <footer>${state.demo ? "Demo · Beispieldaten im Browser · Keine echten Gesundheitsdaten eingeben" : (state.shared ? "Offenes Profil · " : "Profil · ") + user} · <button onclick="account()">Profil verwalten</button></footer>`;
 }
 window.onhashchange = () => {
   offset = 0;
@@ -376,4 +385,31 @@ window.onhashchange = () => {
   render();
   scrollTo(0, 0);
 };
-init();
+window.addEventListener("DOMContentLoaded", init);
+let refreshing = false;
+async function refresh() {
+  if (!state.shared || dialog.open || refreshing) return;
+  refreshing = true;
+  const before = state;
+  try {
+    const next = await api();
+    if (
+      !dialog.open &&
+      state === before &&
+      next.shared &&
+      JSON.stringify(state) !== JSON.stringify(next)
+    ) {
+      state = next;
+      p = next.personal;
+      f = next.family || [];
+      render();
+    }
+  } catch {
+  } finally {
+    refreshing = false;
+  }
+}
+window.addEventListener("focus", refresh);
+setInterval(() => {
+  if (!document.hidden) refresh();
+}, 60000);

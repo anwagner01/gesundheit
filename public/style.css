@@ -583,3 +583,150 @@ input[type="checkbox"] {
     margin-bottom: 4px;
   }
 }
+.budget,
+.macros,
+.nutrients,
+.picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.budget > * {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  padding: 15px 18px;
+  background: #eff6ed;
+  border-radius: 16px;
+  text-align: left;
+}
+.budget button {
+  background: #f2effc;
+}
+.budget > *:last-child {
+  background: #fff3dd;
+}
+.budget strong {
+  font-size: clamp(17px, 2.1vw, 25px);
+  line-height: 1.25;
+  letter-spacing: -0.6px;
+}
+.budget small,
+.energy {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.diary .icon {
+  width: 16px;
+  height: 16px;
+}
+.energy,
+.diary a,
+.diary .item button,
+.daylink {
+  color: var(--green);
+  font-size: 14px;
+  text-align: left;
+}
+.diary h3 {
+  margin: 20px 0 8px;
+  font-size: 17px;
+}
+.diary .item {
+  margin: 0;
+  padding: 10px 0;
+}
+.diary .item span {
+  min-width: 0;
+}
+.diary .item a {
+  font-size: 13px;
+  margin-top: 4px;
+}
+.macros {
+  color: var(--muted);
+  font-size: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+}
+.macros b {
+  color: var(--ink);
+}
+progress {
+  width: 100%;
+  height: 13px;
+  accent-color: var(--green);
+  margin-bottom: 10px;
+}
+.nutrients,
+.picker {
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  margin: 0;
+}
+.picker {
+  max-width: 380px;
+  margin: 10px 0;
+}
+.nutrients input,
+dialog input,
+dialog select,
+form,
+form label {
+  min-width: 0;
+  width: 100%;
+}
+form label.remove {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.remove input {
+  width: auto;
+}
+form ol {
+  padding-left: 17px;
+  margin: 0;
+  font-size: 14px;
+}
+.forecast {
+  padding: 12px;
+  border-radius: 10px;
+  background: #f4f6ef;
+  margin-top: 15px;
+  font-size: 14px;
+}
+@media (max-width: 620px) {
+  .budget {
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin: 12px 0;
+  }
+  .budget > * {
+    padding: 11px;
+  }
+  .budget > *:last-child {
+    grid-column: span 2;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .diary .row {
+    flex-wrap: wrap;
+  }
+  .budget small,
+  .energy,
+  .macros {
+    font-size: 12px;
+  }
+  .macros {
+    gap: 7px 12px;
+  }
+  .diary .primary {
+    padding: 9px;
+  }
+}
