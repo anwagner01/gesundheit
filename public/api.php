@@ -4,7 +4,7 @@ header('Content-Type: application/json');
 header('Cache-Control: no-store');
 ini_set('display_errors','0');
 function respond($data, $code=200) {
-    if (in_array($_GET['watch']??'', ['2','3'],true)) {
+    if (in_array($_GET['watch']??'', ['2','3','4'],true)) {
         header('Content-Type: text/plain; charset=utf-8');
         http_response_code($code);
         if (!empty($data['saved'])) echo 'Aktive Energie gespeichert.';
@@ -55,7 +55,47 @@ function watchError(string $reason, string $message): never {
     error_log("watch_import rejected=$reason");
     respond(['error'=>$message],422);
 }
+// V4 receives the value of one daily Health group as explicitly tagged text.
+// This avoids the iOS number conversion used by the former Sum and Round actions.
+function dailyWatchEnergy(array $in): float {
+    if (($in['day']??null)!=='today' || ($in['unit']??null)!=='kcal') {
+        watchError('daily_contract','Tagesfilter oder Einheit fehlt. Bitte V4 prüfen.');
+    }
+    $groups=$in['groups']??null;
+    if (in_array($groups,['0',0],true)) {
+        watchError('daily_empty','Keine Messung für heute. Bitte Health-Zugriff prüfen.');
+    }
+    if (!in_array($groups,['1',1],true)) {
+        watchError('daily_count','Kein eindeutiger Tageswert. In „Health-Messungen suchen“ nach Tag gruppieren.');
+    }
+    $value=$in['active']??null;
+    if (!is_string($value) || !str_starts_with($value,'kcal=')) {
+        watchError('daily_tag','Der Tageswert ist nicht als Text angekommen. Nichts gespeichert.');
+    }
+    $amount=preg_replace('/^\h+|\h+$/iuD','',substr($value,5));
+    $amount=preg_replace('/\h*(?:kcal|kilokalorien|kilocalories)$/iuD','',$amount);
+    if ($amount==='') watchError('daily_blank','Kein Tageswert. Bitte Health-Zugriff prüfen.');
+    // Allow unambiguous German/English thousands grouping only with a
+    // different decimal mark, or spaces. Do not guess missing decimal places.
+    if (preg_match('/^([1-9]\d?)([.,\h])(\d{3})([.,]\d+)?$/uD',$amount,$parts)) {
+        $fraction=$parts[4]??'';
+        if ($fraction==='' && in_array($parts[2],['.',','],true)) {
+            watchError('daily_ambiguous','Dezimal- oder Tausendertrennzeichen unklar. Nichts gespeichert.');
+        }
+        if ($fraction==='' || $parts[2]!==$fraction[0]) {
+            $amount=$parts[1].$parts[3].$fraction;
+        }
+    }
+    if (!preg_match('/^\d+(?:[.,]\d+)?$/D',$amount)) {
+        watchError('daily_format','Unbekanntes Format des Health-Tageswerts. Nichts gespeichert.');
+    }
+    $kcal=(float)str_replace(',','.',$amount);
+    if ($kcal<0.5) watchError('daily_zero','Noch keine ganze aktive kcal für heute. Nichts gespeichert.');
+    if ($kcal>50000) watchError('daily_range','Schon der gruppierte Health-Wert ist zu groß. Nichts gespeichert.');
+    return round($kcal);
+}
 function watchEnergy(array $in,bool $shortcut): float {
+    if (($_GET['watch']??'')==='4') return dailyWatchEnergy($in);
     if (!array_key_exists('active',$in)) watchError('missing','Im Kurzbefehl fehlt das Feld active. Bitte mit der Summe verbinden.');
     $raw=$in['active'];
     if (is_array($raw) && array_is_list($raw) && count($raw)===1) $raw=$raw[0];
@@ -90,7 +130,7 @@ function watchEnergy(array $in,bool $shortcut): float {
         }
         if (strlen($text)>5 || (int)$text>50000) {
             $detail=substr($text,0,36);
-            watchError('oversized_integer',"Empfangen: $detail. Zahl zu groß. Nichts gespeichert.");
+            watchError('oversized_integer',"Empfangen: $detail. Zahl zu groß. Bitte V4 aus der App laden.");
         }
         $raw=(int)$text;
     }

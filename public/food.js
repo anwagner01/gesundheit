@@ -72,11 +72,11 @@ function energySettings(day) {
 function watchGuide() {
   modal(
     "Apple Watch",
-    `<p>Dieser Kurzbefehl sendet die heutige aktive Energie aus Apple Health an das Profil <b>${user}</b>.</p>
- <a class="primary" href="shortcut.php?profile=${user}&amp;v=3">Kurzbefehl für ${user} laden · V3</a>
- <ol><li>Auf dem iPhone die geladene Datei öffnen und „Kurzbefehl hinzufügen“ wählen. Bei einer vorhandenen Version „Ersetzen“ wählen.</li>
+    `<p>V4 fragt die aktive Energie für heute als Tageswert bei Apple Health ab. Zielprofil <b>${user}</b>.</p>
+ <a class="primary" href="shortcut.php?profile=${user}&amp;v=4">Kurzbefehl für ${user} laden · V4</a>
+ <ol><li>Auf dem iPhone die geladene Datei öffnen und „Kurzbefehl hinzufügen“ wählen. Bei einem Update „Ersetzen“ wählen. Die neue Version trägt „V4“ im Kommentar.</li>
  <li>Im Heim-WLAN einmal starten und die Zugriffe auf Health und den Familienhub erlauben. Bei Erfolg meldet der Server „Aktive Energie gespeichert.“</li>
- <li>Für automatische Übertragungen in Kurzbefehle unter „Automation“ auf + tippen. „App“ wählen, „Fitness“ auswählen, „Wird geöffnet“ und „Sofort ausführen“ aktivieren. Dann „Gemeinsam fit - ${user}“ wählen.</li></ol>
+ <li>Für automatische Übertragungen in Kurzbefehle unter „Automation“ auf + tippen. „App“ wählen, „Fitness“ auswählen, „Wird geöffnet“ und „Sofort ausführen“ aktivieren. Den Kurzbefehl mit V4 im Kommentar auswählen. Auch bei einer bestehenden Automation die Auswahl prüfen.</li></ol>
  <small>Öffne Fitness zu Hause und vergleiche den ersten Wert mit dem roten Ring. Mehrere Datenquellen in Health können zu Abweichungen führen. Der Import ersetzt den Tageswert. Nur im vertrauten Heim-WLAN verwenden (HTTP).</small>`,
   );
 }

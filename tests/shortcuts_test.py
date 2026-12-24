@@ -16,20 +16,29 @@ class ShortcutTests(unittest.TestCase):
                        a['WFWorkflowActionParameters'] for a in workflow['WFWorkflowActions']}
             samples = actions['filter.health.quantity']
             self.assertEqual(samples['WFHKSampleFilteringUnit'], 'kcal')
+            self.assertEqual(samples['WFHKSampleFilteringGroupBy'], 'Day')
+            self.assertFalse(samples['WFHKSampleFilteringFillMissing'])
+            predicates = samples['WFContentItemFilter']['Value']['WFActionParameterFilterTemplates']
+            self.assertEqual(predicates[0]['Values']['Enumeration']['Value'], 'Active Calories')
+            self.assertEqual((predicates[1]['Property'], predicates[1]['Operator']), ('Start Date', 1002))
+            self.assertNotIn('statistics', actions)
+            self.assertNotIn('round', actions)
+            count = actions['count']
+            self.assertEqual(count['Input']['Value']['OutputUUID'], samples['UUID'])
+            first = actions['getitemfromlist']
+            self.assertEqual(first['WFInput']['Value']['OutputUUID'], samples['UUID'])
             details = actions['properties.health.quantity']
-            self.assertEqual(details['WFInput']['Value']['OutputUUID'], samples['UUID'])
-            stats = actions['statistics']
-            self.assertEqual(stats['Input']['Value']['OutputUUID'], details['UUID'])
-            rounded = actions['round']
-            self.assertEqual(rounded['WFInput']['Value']['OutputUUID'],stats['UUID'])
-            self.assertEqual(rounded['WFRoundDecimalPlaces'],0)
+            self.assertEqual(details['WFInput']['Value']['OutputUUID'], first['UUID'])
+            self.assertEqual(details['WFContentItemPropertyName'], 'Value')
             send = actions['downloadurl']
             self.assertEqual(send['WFURL']['Value']['string'],
-                             'http://gesundheit.wagner.home/api.php?watch=3&profile='+profile)
+                             'http://gesundheit.wagner.home/api.php?watch=4&profile='+profile)
             self.assertEqual(send['WFHTTPMethod'], 'POST')
             fields = {item['WFKey']['Value']['string']: item['WFValue']['Value']
                       for item in send['WFJSONValues']['Value']['WFDictionaryFieldValueItems']}
-            self.assertEqual(fields['active']['attachmentsByRange']['{0, 1}']['OutputUUID'],rounded['UUID'])
+            self.assertEqual(fields['active']['string'], 'kcal=\ufffc')
+            self.assertEqual(fields['active']['attachmentsByRange']['{5, 1}']['OutputUUID'],details['UUID'])
+            self.assertEqual(fields['groups']['attachmentsByRange']['{0, 1}']['OutputUUID'],count['UUID'])
             self.assertEqual(fields['unit']['string'], 'kcal')
             self.assertEqual(fields['day']['string'], 'today')
             message = actions['notification']['WFNotificationActionBody']['Value']

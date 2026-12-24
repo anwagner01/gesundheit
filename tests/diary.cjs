@@ -163,7 +163,7 @@ proc.stderr.on("data", (s) => {
     await check("1.749 kcal");
     await click("Apple Watch verbinden");
     const link = await p.locator("dialog a").getAttribute("href");
-    assert.equal(link, "shortcut.php?profile=Josi&v=3");
+    assert.equal(link, "shortcut.php?profile=Josi&v=4");
     const sync = async (active, unit) =>
       fetch(base + "api.php?profile=Josi&watch=1", {
         method: "POST",
@@ -226,6 +226,41 @@ proc.stderr.on("data", (s) => {
     }
     await p.reload()
     await check("1.429 kcal")
+    // V4 asks Health to group by day. Only one daily value may be imported.
+    const daily = (active, groups = "1", unit = "kcal") =>
+      fetch(base + "api.php?watch=4&profile=Josi", {
+        method: "POST", headers,
+        body: JSON.stringify({day: "today", unit, active, groups}),
+      });
+    const readProfile = async name => (await (await fetch(base+"api.php?profile="+name)).json()).personal;
+    const andyBefore = await readProfile("Andy");
+    const josiBefore = await readProfile("Josi");
+    for (const bad of [
+      ["kcal=180119000000057000"],["kcal=1.80119e17"],["kcal=180", "2"],
+      ["kcal=180", "0"],["kcal=0"],["kcal="],["kcal=-5"],["180"],
+      ["kcal=180 kJ"],["kcal=1,234"],["kcal=180\n119"],["kcal=20",1,"kJ"],
+      ["kcal=180", "unknown"],[["kcal=180"]],["kcal=5.000.000"],
+    ]) assert.equal((await daily(...bad)).status,422);
+    assert.deepEqual(await readProfile("Josi"),josiBefore);
+    for (const [amount, expected] of [
+      ["180.119000000057000",180],["180,119",180],["180,119 kcal",180],
+      ["180,119 kcal",180],["1.234,75",1235],["1,234.75",1235],
+      ["1 234,49",1234],["173",173],
+    ]) {
+      const response=await daily("kcal="+amount);
+      assert.equal(response.status,200);
+      assert.equal(await response.text(),"Aktive Energie gespeichert.");
+      const josi=await readProfile("Josi");
+      const entries=josi.logs.filter(x=>x.day===wday);
+      assert.equal(entries.length,1);
+      assert.equal(entries[0].active,expected);
+      assert.equal(entries[0].kg,61);
+      assert.deepEqual(josi.food,josiBefore.food);
+    }
+    assert.deepEqual(await readProfile("Andy"),andyBefore);
+    await p.reload();
+    await check("1.422 kcal");
+    console.log("V4 rejected invalid data, preserved profiles and updated the daily balance.");
     console.log(
       "Verified diary, portions, balance, watch import, profile separation and empty nutrition.",
     );
