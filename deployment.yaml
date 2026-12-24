@@ -22,7 +22,7 @@ spec:
         - name: ghcr-pull-secret
       containers:
         - name: gesundheit
-          image: ghcr.io/anwagner01/gesundheit:latest
+          image: ghcr.io/anwagner01/gesundheit:34343f457131da80a0a3393affe0c7ac9db805ca
           ports:
             - name: http
               containerPort: 80
