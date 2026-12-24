@@ -188,7 +188,7 @@ proc.stderr.on("data", (s) => {
     for (const [value,message] of [
       [undefined,/fehlt das Feld active/],["",/Keine Summe/],[0,/Summe ist 0/],
       [["21","23"],/einzelne Zahl/],["1\n2",/einzelne Zahl/],["55 kJ",/Einheiten/],
-      ["-2",/Bereich/],["120000",/Bereich/]
+      ["-2",/Empfangen: -2/],["120000",/Empfangen: 120000/],["123.456,7",/123\.456,7/]
     ]) {
       const rejected=await v2(value)
       assert.equal(rejected.status,422)

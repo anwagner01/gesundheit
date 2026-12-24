@@ -67,6 +67,7 @@ function watchEnergy(array $in,bool $shortcut): float {
     $unit=strtolower(trim($unit));
     $units=['kcal'=>1,'cal'=>1,'kilocalories'=>1,'kilokalorien'=>1,'kj'=>4.184,'kilojoules'=>4.184,'kilojoule'=>4.184];
     if (!isset($units[$unit])) watchError('unit','Einheit fehlt oder ist unbekannt. Bitte kcal wählen.');
+    $received=is_string($raw) ? trim($raw) : $raw;
     if (is_string($raw)) {
         $raw=trim($raw);
         if (preg_match('/\s*(kcal|cal|kilocalories|kilokalorien|kj|kilojoules?)$/iu',$raw,$end)) {
@@ -84,7 +85,12 @@ function watchEnergy(array $in,bool $shortcut): float {
     if (!is_numeric($raw)) watchError(is_array($raw)?'list':'format','Die Summe ist keine einzelne Zahl. Im Kurzbefehl das Feld active prüfen.');
     $energy=(float)$raw/$units[$unit];
     if ($shortcut && $energy==0) watchError('zero','Die Summe ist 0. Den Health-Typ auf dem iPhone neu auswählen und den Lesezugriff prüfen.');
-    if (!is_finite($energy) || $energy<0 || $energy>50000) watchError('range','Kalorienwert außerhalb des gültigen Bereichs. Einheit und Summe prüfen.');
+    if (!is_finite($energy) || $energy<0 || $energy>50000) {
+        // Echo the numeric input only to the caller. Never log the submitted value.
+        $display=substr((string)$received,0,42);
+        $reason=$energy<0?'negative':'too_large';
+        watchError($reason,"Empfangen: $display ($unit). Außerhalb des gültigen Bereichs. Nichts gespeichert. Bitte mit dem roten Ring vergleichen.");
+    }
     return $energy;
 }
 function validNumber($n) {
