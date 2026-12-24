@@ -70,16 +70,29 @@ function watchEnergy(array $in,bool $shortcut): float {
     $received=is_string($raw) ? trim($raw) : $raw;
     if (($_GET['watch']??'')==='3') {
         if (!$shortcut || $unit!=='kcal') watchError('contract','Bitte den Kurzbefehl V3 mit kcal verwenden.');
-        // V3 rounds on the phone. German and English grouping marks are safe only here.
-        if (is_string($raw)) {
-            $raw=trim($raw);
-            if (preg_match('/^[1-9]\d?[., \x{00a0}\x{202f}]\d{3}$/uD',$raw)) {
-                $raw=preg_replace('/\D/u','',$raw);
-            }
+        if (!is_string($raw) && !is_int($raw) && !is_float($raw)) {
+            watchError('structure','Eine Liste oder ein Objekt statt einer kcal-Summe empfangen. Nichts gespeichert.');
         }
-        if (!is_scalar($raw) || is_bool($raw) || !preg_match('/^\d{1,5}$/D',(string)$raw)) {
-            watchError('not_whole','Keine gültige ganze kcal-Summe erhalten. Nichts gespeichert. Bitte den Schritt „Runden“ prüfen.');
+        // Accept an optional kcal suffix, grouping and a zero-only fractional part.
+        // Never reconstruct missing decimal separators or join independent samples.
+        $text=preg_replace('/^\h+|\h+$/u','',(string)$raw);
+        $text=preg_replace('/\h*(?:kcal|kilokalorien|kilocalories)$/iuD','',$text);
+        if (preg_match('/^([1-9]\d?)([.,\h])(\d{3})(?:([.,])0+)?$/uD',$text,$m)
+            && $m[2]!==($m[4]??'')) {
+            $text=$m[1].$m[3];
+        } elseif (preg_match('/^(\d+)[.,]0+$/D',$text,$m)) {
+            $text=$m[1];
         }
+        if (!preg_match('/^\d+$/D',$text)) {
+            $numeric=preg_match('/^[+\-\d.,eE\h]+$/uD',$text);
+            $detail=$numeric ? 'Empfangen: '.substr($text,0,40).'.' : 'Unerwartetes Textformat.';
+            watchError($numeric?'decimal_or_exponent':'unexpected_text',"$detail Keine eindeutige ganze kcal-Summe. Nichts gespeichert.");
+        }
+        if (strlen($text)>5 || (int)$text>50000) {
+            $detail=substr($text,0,36);
+            watchError('oversized_integer',"Empfangen: $detail. Zahl zu groß. Nichts gespeichert.");
+        }
+        $raw=(int)$text;
     }
     if (is_string($raw)) {
         $raw=trim($raw);

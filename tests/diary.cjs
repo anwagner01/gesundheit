@@ -208,7 +208,10 @@ proc.stderr.on("data", (s) => {
     const v3 = (active) => fetch(base+"api.php?watch=3&profile=Josi",{
       method:"POST",headers,body:JSON.stringify({day:"today",unit:"kcal",active})
     })
-    for (const bad of ["180119000000057000", "180,12", "", 0, "3\n4", -1]) {
+    const rejectedSum=await v3("180119000000057000")
+    assert.equal(rejectedSum.status,422)
+    assert.match(await rejectedSum.text(),/180119000000057000.*zu groß/)
+    for (const bad of ["180,12", "", 0, "3\n4", -1, "180 kJ", "1.23.456", [180,20], "1.80119e+17"]) {
       assert.equal((await v3(bad)).status,422)
     }
     await p.reload()
@@ -218,7 +221,9 @@ proc.stderr.on("data", (s) => {
       await p.reload()
       await check("2.483 kcal")
     }
-    assert.equal(await (await v3("180")).text(),"Aktive Energie gespeichert.")
+    for (const valid of ["180 kcal", "180,0", "180.00 kcal", "180 kcal", "180"]) {
+      assert.equal(await (await v3(valid)).text(),"Aktive Energie gespeichert.")
+    }
     await p.reload()
     await check("1.429 kcal")
     console.log(
