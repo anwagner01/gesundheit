@@ -37,7 +37,7 @@ spec:
         - name: ghcr-pull-secret
       containers:
         - name: gesundheit
-          image: ghcr.io/anwagner01/gesundheit:1ab2b0fe22ab2c1ca6f5656cd4aa15391c217078
+          image: ghcr.io/anwagner01/gesundheit:b830b415a62c766299499d583754d9b9419b19af
           env:
             - name: FIT_MODE
               value: family
