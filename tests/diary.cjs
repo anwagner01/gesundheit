@@ -163,7 +163,7 @@ proc.stderr.on("data", (s) => {
     await check("1.749 kcal");
     await click("Apple Watch verbinden");
     const link = await p.locator("dialog a").getAttribute("href");
-    assert.equal(link, "shortcut.php?profile=Josi");
+    assert.equal(link, "shortcut.php?profile=Josi&v=2");
     const sync = async (active, unit) =>
       fetch(base + "api.php?profile=Josi&watch=1", {
         method: "POST",
@@ -182,6 +182,14 @@ proc.stderr.on("data", (s) => {
       (await fetch(base + "shortcut.php?profile=invalid")).status,
       404,
     );
+    const v2 = (active) => fetch(base+"api.php?watch=2&profile=Josi",{
+      method:"POST",headers,body:JSON.stringify({day:"today",unit:"kcal",active})
+    })
+    assert.equal((await v2("")).status,422)
+    const result=await v2("451,25 kcal")
+    assert.equal(await result.text(),"Aktive Energie gespeichert.")
+    await p.reload()
+    await check("1.700 kcal")
     console.log(
       "Verified diary, portions, balance, watch import, profile separation and empty nutrition.",
     );

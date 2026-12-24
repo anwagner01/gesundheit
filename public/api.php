@@ -4,6 +4,13 @@ header('Content-Type: application/json');
 header('Cache-Control: no-store');
 ini_set('display_errors','0');
 function respond($data, $code=200) {
+    if (($_GET['watch']??'')==='2') {
+        header('Content-Type: text/plain; charset=utf-8');
+        http_response_code($code);
+        if (!empty($data['saved'])) echo 'Aktive Energie gespeichert.';
+        else echo $data['error']??'Übertragung fehlgeschlagen. Bitte den aktuellen Kurzbefehl installieren.';
+        exit;
+    }
     http_response_code($code);
     echo json_encode($data);
     exit;
@@ -87,6 +94,7 @@ foreach (['personal'=>$user,'family'=>'family'] as $key=>$name) {
         if ($shortcut) $day=$now->format('Y-m-d');
         $energy=$in['active']??null;
         if (is_string($energy)) {
+            if ($shortcut) $energy=preg_replace('/\s*kcal$/iu','',trim($energy));
             $energy=preg_replace('/[\s\x{00a0}\x{202f}]/u','',$energy);
             if (str_contains($energy,',')) $energy=str_replace(',','.',str_replace('.','',$energy));
         }

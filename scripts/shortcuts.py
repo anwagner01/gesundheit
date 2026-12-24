@@ -46,16 +46,18 @@ def build(profile):
     samples = add('filter.health.quantity', 'Health Samples',
                   WFContentItemFilter=state('WFContentPredicateTableTemplate', dict(
                       WFActionParameterFilterPrefix=1, WFContentPredicateBoundedDate=False,
-                      WFActionParameterFilterTemplates=filters)), WFContentItemLimitEnabled=False)
+                      WFActionParameterFilterTemplates=filters)), WFContentItemLimitEnabled=False,
+                  WFHKSampleFilteringUnit='kcal')
     values = add('properties.health.quantity', 'Value', WFContentItemPropertyName='Value',
                  WFInput=attachment(samples))
-    total = add('statistics', 'Sum', WFStatisticsOperation='Sum', WFInput=attachment(values))
-    first = add('getitemfromlist', 'Item from List', WFItemSpecifier='First Item', WFInput=attachment(samples))
-    unit = add('properties.health.quantity', 'Unit', WFContentItemPropertyName='Unit', WFInput=attachment(first))
-    url = add('url', 'URL', WFURLActionURL='http://gesundheit.wagner.home/api.php?watch=1&profile='+profile)
-    add('downloadurl', 'Contents of URL', WFURL=attachment(url), WFHTTPMethod='POST',
-        WFHTTPHeaders=dictionary(**{'X-Fit':'1'}), WFHTTPBodyType='JSON',
-        WFJSONValues=dictionary(active=total, unit=unit, day='today'))
+    # Calculate Statistics uses Input, unlike Get Details of Health Samples.
+    total = add('statistics', 'Sum', WFStatisticsOperation='Sum', Input=attachment(values))
+    endpoint = 'http://gesundheit.wagner.home/api.php?watch=2&profile=' + profile
+    response = add('downloadurl', 'Contents of URL', WFURL=token(endpoint), WFHTTPMethod='POST',
+                   WFHTTPHeaders=dictionary(**{'X-Fit':'1'}), WFHTTPBodyType='JSON',
+                   WFJSONValues=dictionary(active=total, unit='kcal', day='today'))
+    add('notification', '', WFNotificationActionTitle='Gemeinsam fit · '+profile,
+        WFNotificationActionBody=token(response), WFNotificationActionSound=False)
     return dict(WFWorkflowActions=actions, WFWorkflowClientVersion='3036.0.4',
                 WFWorkflowMinimumClientVersion=900, WFWorkflowMinimumClientVersionString='900',
                 WFWorkflowIcon=dict(WFWorkflowIconStartColor=429133823 if profile=='Andy' else 2071128575,
