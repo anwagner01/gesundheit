@@ -43,6 +43,11 @@ function healthValues(array $in,DateTimeImmutable $now): array {
         $raw=$in[$key]??null;
         $prefix="$key=$unit=";
         if (!is_string($raw) || !str_starts_with($raw,$prefix)) continue;
+        // V5.1 tags the latest exercise and pulse sample with its local day.
+        if (($key==='min' || $key==='pulse') && str_contains($raw,'|')) {
+            [$raw,$date]=explode('|',$raw,2);
+            if ($date!==$now->format('Y-m-d')) continue;
+        }
         $amount=preg_replace("/\\h*(?:$suffix)\\h*$/iuD",'',trim(substr($raw,strlen($prefix))));
         if ($key==='steps' && preg_match('/^[1-9]\d{0,2}[.,\h]\d{3}$/uD',$amount)) {
             $amount=preg_replace('/[.,\h]/u','',$amount);

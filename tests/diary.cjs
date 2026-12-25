@@ -163,7 +163,7 @@ proc.stderr.on("data", (s) => {
     await check("1.749 kcal");
     await click("Apple Watch verbinden");
     const link = await p.locator("dialog a").getAttribute("href");
-    assert.equal(link, "shortcut.php?profile=Josi&v=5");
+    assert.equal(link, "shortcut.php?profile=Josi&v=5.1");
     const sync = async (active, unit) =>
       fetch(base + "api.php?profile=Josi&watch=1", {
         method: "POST",
@@ -265,7 +265,7 @@ proc.stderr.on("data", (s) => {
       method:"POST", headers, body:JSON.stringify({day:"today",...data})});
     const yesterday = new Date(Date.parse(wday+"T12:00Z")-86400000).toISOString().slice(0,10);
     const stage = (label,a,b) => "stage="+label+"|"+yesterday+"T"+a+":00:00+02:00|"+yesterday+"T"+b+":00:00+02:00";
-    const payload={active:"active=kcal=173,12 kcal",steps:"steps=count=8.103",min:"min=min=25 min",km:"km=km=5,723 km",rest:"rest=kcal=1.201,45",pulse:"pulse=count/min=57 bpm",kg:99,
+    const payload={active:"active=kcal=173,12 kcal",steps:"steps=count=8.103",min:"min=min=25 min|"+wday,km:"km=km=5,723 km",rest:"rest=kcal=1.201,45",pulse:"pulse=count/min=57 bpm|"+wday,kg:99,
         sleep:"sleep="+[stage("Kernschlaf",19,21),stage("Deep",20,22),stage("Wach",22,23),stage("In Bed",19,23)].join("\n")};
     for(let i=0;i<2;i++)assert.equal(await (await v5(payload)).text(),"7/7 gespeichert.");
     const after=await readProfile("Josi");
@@ -273,6 +273,7 @@ proc.stderr.on("data", (s) => {
     assert.equal(rows.length,1);
     assert.deepEqual(["active","steps","min","km","rest","pulse","sleep","kg"].map(k=>rows[0][k]),[173,8103,25,5.72,1201,57,180,61]);
     assert.ok(!JSON.stringify(after).includes("Kernschlaf"));
+    assert.equal((await v5({min:"min=min=36|"+yesterday,pulse:"pulse=count/min=71|"+yesterday})).status,422);
     const invalid={active:"active=kcal=180119000000057000",steps:"steps=count=0",min:"min=min=1\nmin=2",rest:"rest=kcal=1,234",km:"km=km=5000 m",pulse:"pulse=count/min=500",sleep:"sleep="+stage("Wach",19,21)};
     assert.equal((await v5(invalid)).status,422);
     assert.deepEqual(await readProfile("Josi"),after);

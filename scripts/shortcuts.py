@@ -47,7 +47,7 @@ def build(profile):
         return state('WFTextTokenString', dict(string=text, attachmentsByRange=refs))
 
     add('comment', '', WFCommentActionText=(
-        f'Gemeinsam fit · {profile} · V5\nNur im Heim-WLAN starten. Sendet Energie, Schritte, '
+        f'Gemeinsam fit · {profile} · V5.1\nNur im Heim-WLAN starten. Sendet Energie, Schritte, '
         'Trainingsminuten, Strecke, Ruhepuls und Schlafphasen mit Zeiten der letzten 2 Tage '
         'per HTTP an gesundheit.wagner.home. Nur die Schlafdauer wird gespeichert.'))
     fields = dict(day='today')
@@ -61,14 +61,15 @@ def build(profile):
     for key, label, unit in [
         ('active','Active Calories','kcal'), ('steps','Steps','count'),
         ('km','Walking + Running Distance','km'), ('rest','Resting Calories','kcal'),
-        ('min','Exercise Minutes','min'), ('pulse','Resting Heart Rate','count/min'),
+        ('pulse','Resting Heart Rate','count/min'), ('min','Exercise Minutes','min'),
         ('sleep','Sleep',None)
     ]:
+        recent = key in ('pulse','min')
         filters = [
             dict(Bounded=True, Operator=4, Property='Type', Removable=False,
                  Values=dict(Enumeration=state('WFStringSubstitutableState',label))),
-            dict(Bounded=True, Operator=1001 if key=='sleep' else 1002, Property='Start Date',
-                 Removable=False, Values=dict(Number='2', Unit=16))
+            dict(Bounded=True, Operator=1001 if recent or key=='sleep' else 1002, Property='Start Date',
+                 Removable=False, Values=dict(Number='7' if recent else '2', Unit=16))
         ]
         options = dict(WFContentItemLimitEnabled=False)
         if unit:
@@ -77,29 +78,43 @@ def build(profile):
             options.update(WFContentItemSortProperty='Start Date', WFContentItemSortOrder='Latest First',
                            WFContentItemLimitEnabled=True, WFContentItemLimitNumber=1)
         elif key!='sleep':
-            options.update(WFHKSampleFilteringGroupBy='Day', WFHKSampleFilteringFillMissing=False)
+            options.update(WFHKSampleFilteringGroupBy='Day', WFHKSampleFilteringFillMissing=(key=='min'))
         samples = add('filter.health.quantity', 'Health Samples',
                       WFContentItemFilter=state('WFContentPredicateTableTemplate', dict(
                           WFActionParameterFilterPrefix=1, WFContentPredicateBoundedDate=False,
                           WFActionParameterFilterTemplates=filters)), **options)
-        # Empty queries run zero iterations. Keep the localized value as text throughout.
-        group = str(uuid.uuid4()).upper()
-        add('repeat.each','',GroupingIdentifier=group,WFControlFlowMode=0,WFInput=attachment(samples))
-        item = attachment(dict(Type='Variable',VariableName='Repeat Item'))
-        parts = [add('properties.health.quantity','Value',WFContentItemPropertyName='Value',WFInput=item)]
-        if key=='sleep':
+        if key!='sleep':
+            # Use V4's direct Health sample -> value -> JSON token path.
+            item = add('getitemfromlist','Item from List', WFInput=attachment(samples),
+                       WFItemSpecifier='Last Item' if key=='min' else 'First Item')
+            value = add('properties.health.quantity','Value',WFContentItemPropertyName='Value',
+                        WFInput=attachment(item))
+            if recent:
+                stamp = add('properties.health.quantity','Start Date',WFContentItemPropertyName='Start Date',
+                            WFInput=attachment(item))
+                day = add('format.date','Formatted Date',WFDate=token(stamp),
+                          WFDateFormatStyle='Custom',WFDateFormat='yyyy-MM-dd')
+                fields[key] = interpolate(key+'='+unit+'=',value,day)
+            else:
+                fields[key] = interpolate(key+'='+unit+'=',value)
+        else:
+            group = str(uuid.uuid4()).upper()
+            add('repeat.each','',GroupingIdentifier=group,WFControlFlowMode=0,WFInput=attachment(samples))
+            current = attachment(dict(Type='Variable',VariableName='Repeat Item'))
+            parts = [add('properties.health.quantity','Value',WFContentItemPropertyName='Value',WFInput=current)]
             for prop in ['Start Date','End Date']:
-                stamp = add('properties.health.quantity',prop,WFContentItemPropertyName=prop,WFInput=item)
+                stamp = add('properties.health.quantity',prop,WFContentItemPropertyName=prop,WFInput=current)
                 parts.append(add('format.date','Formatted Date',WFDate=token(stamp),
                                  WFDateFormatStyle='Custom',WFDateFormat="yyyy-MM-dd'T'HH:mm:ssXXX"))
-        add('gettext','Text',WFTextActionText=interpolate((unit or 'stage')+'=',*parts))
-        results = add('repeat.each','Repeat Results',GroupingIdentifier=group,WFControlFlowMode=2)
-        combined = add('text.combine','Combined Text',WFInput=attachment(results),WFTextSeparator='New Lines')
-        fields[key] = interpolate(key+'=',combined)
-        # Persist core measurements before optional queries that can stop iOS.
-        if key in ('steps','rest','min','pulse','sleep'):
-            response = send()
-    add('notification', '', WFNotificationActionTitle='Gemeinsam fit V5 · '+profile,
+            add('gettext','Text',WFTextActionText=interpolate('stage=',*parts))
+            results = add('repeat.each','Repeat Results',GroupingIdentifier=group,WFControlFlowMode=2)
+            combined = add('text.combine','Combined Text',WFInput=attachment(results),WFTextSeparator='New Lines')
+            fields[key] = interpolate('sleep=',combined)
+        response = send()
+        if key=='rest':
+            add('notification','',WFNotificationActionTitle='Gemeinsam fit · Zwischenstand',
+                WFNotificationActionBody=token(response),WFNotificationActionSound=False)
+    add('notification', '', WFNotificationActionTitle='Gemeinsam fit V5.1 · '+profile,
         WFNotificationActionBody=token(response), WFNotificationActionSound=False)
     return dict(WFWorkflowActions=actions, WFWorkflowClientVersion='3036.0.4',
                 WFWorkflowMinimumClientVersion=900, WFWorkflowMinimumClientVersionString='900',

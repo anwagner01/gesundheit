@@ -4,7 +4,7 @@ if (getenv('FIT_MODE')!=='family'||!in_array($profile,['Andy','Josi'],true)) {
     http_response_code(404);
     exit;
 }
-$v=($_GET["v"]??"5")==="4"?4:5;
+$v=($_GET["v"]??"5")==="4"?4:'5.1';
 $file=dirname(__DIR__)."/data/$profile-v$v.shortcut";
 if (!is_readable($file)) {
     http_response_code(404);

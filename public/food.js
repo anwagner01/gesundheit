@@ -115,11 +115,11 @@ function healthPanel() {
 function watchGuide() {
   modal(
     "Apple Watch",
-    `<p>V5 liest aktive Energie, Ruheenergie, Schritte, Trainingsminuten, Geh- und Laufstrecke, Ruhepuls und Schlaf. Gewicht bleibt manuell. Zielprofil <b>${user}</b>.</p>
- <a class="primary" href="shortcut.php?profile=${user}&amp;v=5">Kurzbefehl für ${user} laden · V5</a>
- <ol><li>Auf dem iPhone die geladene Datei öffnen und „Kurzbefehl hinzufügen“ wählen. Bei einem Update „Ersetzen“ wählen. Die neue Version trägt „V5“ im Kommentar.</li>
+    `<p>V5.1 liest aktive Energie, Ruheenergie, Schritte, Trainingsminuten, Geh- und Laufstrecke, Ruhepuls und Schlaf. Für Ruhepuls und Training wird der jüngste Tageswert aus bis zu sieben Tagen mit Datum übertragen. Nur heutige Werte zählen. Gewicht bleibt manuell. Zielprofil <b>${user}</b>.</p>
+ <a class="primary" href="shortcut.php?profile=${user}&amp;v=5.1">Kurzbefehl für ${user} laden · V5.1</a>
+ <ol><li>Auf dem iPhone die geladene Datei öffnen und „Kurzbefehl hinzufügen“ wählen. Bei einem Update „Ersetzen“ wählen. Die neue Version trägt „V5.1“ im Kommentar.</li>
  <li>Im Heim-WLAN einmal starten und die Zugriffe auf Health und den Familienhub erlauben. Die Mitteilung nennt die Anzahl gespeicherter Werte. Fehlende Werte bleiben unverändert.</li>
- <li>Für automatische Übertragungen in Kurzbefehle unter „Automation“ auf + tippen. „App“ wählen, „Fitness“ auswählen, „Wird geöffnet“ und „Sofort ausführen“ aktivieren. Den Kurzbefehl mit V5 im Kommentar auswählen. Auch bei einer bestehenden Automation die Auswahl prüfen.</li></ol>
+ <li>Für automatische Übertragungen in Kurzbefehle unter „Automation“ auf + tippen. „App“ wählen, „Fitness“ auswählen, „Wird geöffnet“ und „Sofort ausführen“ aktivieren. Den Kurzbefehl mit V5.1 im Kommentar auswählen. Auch bei einer bestehenden Automation die Auswahl prüfen.</li></ol>
  <small>Zur Berechnung der Schlafdauer werden Schlafphasen mit Uhrzeiten der letzten zwei Tage übertragen. Gespeichert wird nur die Dauer von gestern 18 Uhr bis heute 18 Uhr, soweit bereits gemessen. Öffne Fitness zu Hause und vergleiche den ersten Wert mit dem roten Ring. Mehrere Datenquellen in Health können zu Abweichungen führen. Der Import ersetzt den Tageswert. Nur im vertrauten Heim-WLAN verwenden (HTTP).</small>`,
   );
 }
