@@ -208,8 +208,17 @@ function entry(day = date()) {
     (b) => {
       const [kg, steps, min] = vals(b),
         logs = p.logs.filter((x) => x.day !== b.day);
-      if (log(b.day)?.active != null || vals(b).some((x) => x != null))
-        logs.push({ ...log(b.day), day: b.day, kg, steps, min });
+      const old = log(b.day);
+      const healthTimes = { ...old?.healthTimes };
+      if (steps !== old?.steps) delete healthTimes.steps;
+      if (min !== old?.min) delete healthTimes.min;
+      if (
+        ["active", "km", "pulse", "rest", "sleep"].some(
+          (k) => old?.[k] != null,
+        ) ||
+        vals(b).some((x) => x != null)
+      )
+        logs.push({ ...old, day: b.day, kg, steps, min, healthTimes });
       return save("personal", { ...p, logs });
     },
   );
@@ -358,6 +367,7 @@ function render() {
  ${
    today
      ? cards() +
+       (state.shared ? healthPanel() : "") +
        (state.demo
          ? `<div class="grid">${chart()}${challenge()}</div><section class="dinner"><div class="title">${icon("food")} Heute im Speiseplan</div><div>${meals(date())}</div><a href="#wochenplan">Wochenplan ${icon("next")}</a></section>`
          : diary(date()) + `<div class="grid">${chart()}${challenge()}</div>`)

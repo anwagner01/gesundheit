@@ -4,10 +4,10 @@ header('Content-Type: application/json');
 header('Cache-Control: no-store');
 ini_set('display_errors','0');
 function respond($data, $code=200) {
-    if (in_array($_GET['watch']??'', ['2','3','4'],true)) {
+    if (in_array($_GET['watch']??'', ['2','3','4','5'],true)) {
         header('Content-Type: text/plain; charset=utf-8');
         http_response_code($code);
-        if (!empty($data['saved'])) echo 'Aktive Energie gespeichert.';
+        if (!empty($data['saved'])) echo $data['message']??'Aktive Energie gespeichert.';
         else echo $data['error']??'Übertragung fehlgeschlagen. Bitte den aktuellen Kurzbefehl installieren.';
         exit;
     }
@@ -180,7 +180,7 @@ if (isset($in['personal'])) {
             if (!validNumber($number)||$number<$min||$number>$max) respond([],422);
         }
     }
-    validateEntries($data['logs']??null,['kg','steps','min','active']);
+    validateEntries($data['logs']??null,['kg','steps','min','active','km','rest','pulse','sleep']);
     validateEntries($data['food']??[],['amount','kcal','fat','carbs','protein','planId','pendingRecipe','estimated']);
     if (!is_array($data['goals']??null) || count($data['goals'])!==3 || !validNumber($data['base']??null)) respond([],422);
     foreach ($data['goals'] as $g) if (!validNumber($g)) respond([],422);
@@ -203,16 +203,33 @@ foreach (['personal'=>$user,'family'=>'family'] as $key=>$name) {
         if ($shortcut) $day=$now->format('Y-m-d');
         if (!$shared || !isset($_GET['profile'])) watchError('profile','Profil fehlt. Bitte den Kurzbefehl aus der App laden.');
         if (!validDay($day)) watchError('day','Das Datum fehlt oder ist ungültig. Im Kurzbefehl das Feld day prüfen.');
-        $energy=watchEnergy($in,$shortcut);
+        $message=null;
+        if ($_GET['watch']==='5') {
+            require_once __DIR__.'/health.php';
+            if (!$shortcut) watchError('v5_day','Bitte den heutigen Tag übertragen.');
+            $updates=healthValues($in,$now);
+            if (!$updates) watchError('v5_empty','Keine gültigen Werte. Bitte Health-Freigaben prüfen. Nichts gespeichert.');
+            $labels=['active'=>'Aktivität','steps'=>'Schritte','min'=>'Training','km'=>'Strecke','rest'=>'Ruheenergie','pulse'=>'Ruhepuls','sleep'=>'Schlaf'];
+            $missing=array_diff_key($labels,$updates);
+            $message=count($updates).'/7 gespeichert.'.($missing?' Ohne Update für '.implode(', ',$missing).'.':'');
+        } else {
+            $updates=['active'=>round(watchEnergy($in,$shortcut))];
+        }
         $logs=$value['logs'];
         $index=array_search($day,array_column($logs,'day'),true);
         if ($index===false) $index=count($logs);
-        $logs[$index]=array_merge($logs[$index]??[],['day'=>$day,'active'=>round((float)$energy),'watch'=>true,'synced'=>$now->format(DATE_ATOM)]);
-        if ($logs===$value['logs']) respond(['saved'=>true,'day'=>$day,'profile'=>$user]);
+        $stamp=$now->format(DATE_ATOM);
+        $previous=$logs[$index]??[];
+        $times=is_array($previous['healthTimes']??null)?$previous['healthTimes']:[];
+        foreach ($updates as $field=>$number) $times[$field]=$stamp;
+        $logs[$index]=array_merge($previous,$updates,['day'=>$day,'synced'=>$stamp,'healthTimes'=>$times]);
+        if (isset($updates['active'])) $logs[$index]['watch']=true;
+        $reply=['saved'=>true,'day'=>$day,'profile'=>$user,'message'=>$message];
+        if ($logs===$value['logs']) respond($reply);
         $value['logs']=$logs;
         $db->prepare('UPDATE profiles SET body=?, version=version+1 WHERE name=?')->execute([json_encode($value),$user]);
         $db->exec('COMMIT');
-        respond(['saved'=>true,'day'=>$day,'profile'=>$user]);
+        respond($reply);
     }
     if (isset($in[$key])) {
         if (($in[$key.'Version']??null)!==$version) respond(['error'=>'Daten wurden inzwischen geändert. Bitte neu laden.'],409);

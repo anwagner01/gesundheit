@@ -14,32 +14,33 @@ class ShortcutTests(unittest.TestCase):
             workflow = plistlib.loads(plistlib.dumps(build(profile),fmt=plistlib.FMT_BINARY))
             actions = {a['WFWorkflowActionIdentifier'].split('actions.')[1]:
                        a['WFWorkflowActionParameters'] for a in workflow['WFWorkflowActions']}
-            samples = actions['filter.health.quantity']
-            self.assertEqual(samples['WFHKSampleFilteringUnit'], 'kcal')
-            self.assertEqual(samples['WFHKSampleFilteringGroupBy'], 'Day')
-            self.assertFalse(samples['WFHKSampleFilteringFillMissing'])
-            predicates = samples['WFContentItemFilter']['Value']['WFActionParameterFilterTemplates']
-            self.assertEqual(predicates[0]['Values']['Enumeration']['Value'], 'Active Calories')
-            self.assertEqual((predicates[1]['Property'], predicates[1]['Operator']), ('Start Date', 1002))
+            queries = [a['WFWorkflowActionParameters'] for a in workflow['WFWorkflowActions']
+                       if a['WFWorkflowActionIdentifier'].endswith('.filter.health.quantity')]
+            self.assertEqual(len(queries),7)
+            for i, query in enumerate(queries):
+                filters=query['WFContentItemFilter']['Value']['WFActionParameterFilterTemplates']
+                self.assertEqual(filters[1]['Operator'],1001 if i==6 else 1002)
+                self.assertEqual(filters[0]['Values']['Enumeration']['Value'],
+                    ['Active Calories','Steps','Walking + Running Distance','Resting Calories',
+                     'Exercise Minutes','Resting Heart Rate','Sleep'][i])
+                if i<5:
+                    self.assertEqual(query['WFHKSampleFilteringGroupBy'],'Day')
+                    self.assertFalse(query['WFHKSampleFilteringFillMissing'])
+            self.assertEqual(queries[5]['WFContentItemLimitNumber'],1)
             self.assertNotIn('statistics', actions)
             self.assertNotIn('round', actions)
-            count = actions['count']
-            self.assertEqual(count['Input']['Value']['OutputUUID'], samples['UUID'])
-            first = actions['getitemfromlist']
-            self.assertEqual(first['WFInput']['Value']['OutputUUID'], samples['UUID'])
-            details = actions['properties.health.quantity']
-            self.assertEqual(details['WFInput']['Value']['OutputUUID'], first['UUID'])
-            self.assertEqual(details['WFContentItemPropertyName'], 'Value')
             send = actions['downloadurl']
             self.assertEqual(send['WFURL']['Value']['string'],
-                             'http://gesundheit.wagner.home/api.php?watch=4&profile='+profile)
+                             'http://gesundheit.wagner.home/api.php?watch=5&profile='+profile)
             self.assertEqual(send['WFHTTPMethod'], 'POST')
             fields = {item['WFKey']['Value']['string']: item['WFValue']['Value']
                       for item in send['WFJSONValues']['Value']['WFDictionaryFieldValueItems']}
-            self.assertEqual(fields['active']['string'], 'kcal=\ufffc')
-            self.assertEqual(fields['active']['attachmentsByRange']['{5, 1}']['OutputUUID'],details['UUID'])
-            self.assertEqual(fields['groups']['attachmentsByRange']['{0, 1}']['OutputUUID'],count['UUID'])
-            self.assertEqual(fields['unit']['string'], 'kcal')
+            self.assertEqual(set(fields),{'active','steps','min','km','rest','pulse','sleep','day'})
+            combined=[a['WFWorkflowActionParameters']['UUID'] for a in workflow['WFWorkflowActions']
+                      if a['WFWorkflowActionIdentifier'].endswith('.text.combine')]
+            for i,key in enumerate(['active','steps','km','rest','min','pulse','sleep']):
+                self.assertEqual(fields[key]['string'],key+'=\ufffc')
+                self.assertEqual(list(fields[key]['attachmentsByRange'].values())[0]['OutputUUID'],combined[i])
             self.assertEqual(fields['day']['string'], 'today')
             message = actions['notification']['WFNotificationActionBody']['Value']
             self.assertEqual(message['attachmentsByRange']['{0, 1}']['OutputUUID'],send['UUID'])

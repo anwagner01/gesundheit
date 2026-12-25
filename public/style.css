@@ -743,3 +743,42 @@ form ol {
 dialog li + li {
   margin-top: 8px;
 }
+.health .row {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.health h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.health dl {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+}
+.health dl div {
+  background: #f3f8f4;
+  border-radius: 14px;
+  padding: 13px;
+}
+.health dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.health dd {
+  margin: 4px 0 0;
+  font-weight: 650;
+  font-size: 19px;
+  color: var(--green);
+}
+.health small {
+  font-size: 12px;
+}
+@media (max-width: 800px) {
+  .health dl {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .health dl div:last-child {
+    grid-column: span 2;
+  }
+}

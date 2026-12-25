@@ -36,37 +36,70 @@ def build(profile):
                             WFWorkflowActionParameters=dict(UUID=key, **params)))
         return dict(Type='ActionOutput', OutputUUID=key, OutputName=output)
 
+    def interpolate(prefix, *outputs):
+        text = prefix
+        refs = {}
+        for ref in outputs:
+            if refs:
+                text += '|'
+            refs['{%d, 1}' % len(text)] = ref
+            text += '\ufffc'
+        return state('WFTextTokenString', dict(string=text, attachmentsByRange=refs))
+
     add('comment', '', WFCommentActionText=(
-        f'Gemeinsam fit · {profile} · V4\nNur im Heim-WLAN verwenden. Sendet die Summe der heutigen aktiven '
-        'Energie aus Apple Health an gesundheit.wagner.home (HTTP). Bei mehreren Quellen mit dem roten Ring vergleichen.'))
-    filters = [
-        dict(Bounded=True, Operator=4, Property='Type', Removable=False,
-             Values=dict(Enumeration=state('WFStringSubstitutableState', 'Active Calories'))),
-        dict(Bounded=True, Operator=1002, Property='Start Date', Removable=False,
-             Values=dict(Number='7', Unit=16))
-    ]
-    samples = add('filter.health.quantity', 'Health Samples',
-                  WFContentItemFilter=state('WFContentPredicateTableTemplate', dict(
-                      WFActionParameterFilterPrefix=1, WFContentPredicateBoundedDate=False,
-                      WFActionParameterFilterTemplates=filters)), WFContentItemLimitEnabled=False,
-                  WFHKSampleFilteringUnit='kcal', WFHKSampleFilteringGroupBy='Day',
-                  WFHKSampleFilteringFillMissing=False)
-    # Let the Health query aggregate. Never run localized sample strings through
-    # Shortcuts' numerical Statistics action. Send only one grouped value.
-    count = add('count', 'Count', WFCountType='Items', Input=attachment(samples))
-    first = add('getitemfromlist', 'Item from List', WFItemSpecifier='First Item',
-                WFInput=attachment(samples))
-    daily = add('properties.health.quantity', 'Value', WFContentItemPropertyName='Value',
-                WFInput=attachment(first))
-    # Literal text around the token prevents automatic numeric coercion in the JSON field.
-    text = state('WFTextTokenString', {
-        'string': 'kcal=\ufffc', 'attachmentsByRange': {'{5, 1}': daily}
-    })
-    endpoint = 'http://gesundheit.wagner.home/api.php?watch=4&profile=' + profile
-    response = add('downloadurl', 'Contents of URL', WFURL=token(endpoint), WFHTTPMethod='POST',
-                   WFHTTPHeaders=dictionary(**{'X-Fit':'1'}), WFHTTPBodyType='JSON',
-                   WFJSONValues=dictionary(active=text, groups=count, unit='kcal', day='today'))
-    add('notification', '', WFNotificationActionTitle='Gemeinsam fit V4 · '+profile,
+        f'Gemeinsam fit · {profile} · V5\nNur im Heim-WLAN starten. Sendet Energie, Schritte, '
+        'Trainingsminuten, Strecke, Ruhepuls und Schlafphasen mit Zeiten der letzten 2 Tage '
+        'per HTTP an gesundheit.wagner.home. Nur die Schlafdauer wird gespeichert.'))
+    fields = dict(day='today')
+    endpoint = 'http://gesundheit.wagner.home/api.php?watch=5&profile=' + profile
+
+    def send():
+        return add('downloadurl', 'Contents of URL', WFURL=token(endpoint), WFHTTPMethod='POST',
+                       WFHTTPHeaders=dictionary(**{'X-Fit':'1'}), WFHTTPBodyType='JSON',
+                       WFJSONValues=dictionary(**fields))
+
+    for key, label, unit in [
+        ('active','Active Calories','kcal'), ('steps','Steps','count'),
+        ('km','Walking + Running Distance','km'), ('rest','Resting Calories','kcal'),
+        ('min','Exercise Minutes','min'), ('pulse','Resting Heart Rate','count/min'),
+        ('sleep','Sleep',None)
+    ]:
+        filters = [
+            dict(Bounded=True, Operator=4, Property='Type', Removable=False,
+                 Values=dict(Enumeration=state('WFStringSubstitutableState',label))),
+            dict(Bounded=True, Operator=1001 if key=='sleep' else 1002, Property='Start Date',
+                 Removable=False, Values=dict(Number='2', Unit=16))
+        ]
+        options = dict(WFContentItemLimitEnabled=False)
+        if unit:
+            options.update(WFHKSampleFilteringUnit=unit)
+        if key=='pulse':
+            options.update(WFContentItemSortProperty='Start Date', WFContentItemSortOrder='Latest First',
+                           WFContentItemLimitEnabled=True, WFContentItemLimitNumber=1)
+        elif key!='sleep':
+            options.update(WFHKSampleFilteringGroupBy='Day', WFHKSampleFilteringFillMissing=False)
+        samples = add('filter.health.quantity', 'Health Samples',
+                      WFContentItemFilter=state('WFContentPredicateTableTemplate', dict(
+                          WFActionParameterFilterPrefix=1, WFContentPredicateBoundedDate=False,
+                          WFActionParameterFilterTemplates=filters)), **options)
+        # Empty queries run zero iterations. Keep the localized value as text throughout.
+        group = str(uuid.uuid4()).upper()
+        add('repeat.each','',GroupingIdentifier=group,WFControlFlowMode=0,WFInput=attachment(samples))
+        item = attachment(dict(Type='Variable',VariableName='Repeat Item'))
+        parts = [add('properties.health.quantity','Value',WFContentItemPropertyName='Value',WFInput=item)]
+        if key=='sleep':
+            for prop in ['Start Date','End Date']:
+                stamp = add('properties.health.quantity',prop,WFContentItemPropertyName=prop,WFInput=item)
+                parts.append(add('format.date','Formatted Date',WFDate=token(stamp),
+                                 WFDateFormatStyle='Custom',WFDateFormat="yyyy-MM-dd'T'HH:mm:ssXXX"))
+        add('gettext','Text',WFTextActionText=interpolate((unit or 'stage')+'=',*parts))
+        results = add('repeat.each','Repeat Results',GroupingIdentifier=group,WFControlFlowMode=2)
+        combined = add('text.combine','Combined Text',WFInput=attachment(results),WFTextSeparator='New Lines')
+        fields[key] = interpolate(key+'=',combined)
+        # Persist core measurements before optional queries that can stop iOS.
+        if key in ('steps','rest','min','pulse','sleep'):
+            response = send()
+    add('notification', '', WFNotificationActionTitle='Gemeinsam fit V5 · '+profile,
         WFNotificationActionBody=token(response), WFNotificationActionSound=False)
     return dict(WFWorkflowActions=actions, WFWorkflowClientVersion='3036.0.4',
                 WFWorkflowMinimumClientVersion=900, WFWorkflowMinimumClientVersionString='900',

@@ -69,19 +69,62 @@ function energySettings(day) {
     },
   );
 }
+function healthPanel() {
+  const x = log(date()) || {};
+  const time = (stamp) =>
+    new Date(stamp).toLocaleTimeString("de-DE", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  const metrics = [
+    ["active", "Aktiv", "kcal"],
+    ["rest", "Ruheenergie", "kcal"],
+    ["km", "Gehen & Laufen", "km"],
+    ["pulse", "Ruhepuls", "bpm"],
+    ["sleep", "Schlaf", ""],
+  ];
+  const sum =
+    x.watch && x.active != null && x.rest != null
+      ? num(x.active + x.rest) + " kcal bisher verbraucht"
+      : "Verbrauch bisher";
+  return `<section class="health"><div class="row"><h2>${sum}</h2>${watchStatus()}</div>
+    <dl>${metrics
+      .map(([key, label, unit]) => {
+        const v = x[key],
+          stamp = x.healthTimes?.[key];
+        const display =
+          v == null
+            ? "–"
+            : key === "sleep"
+              ? Math.floor(v / 60) + " h " + (v % 60) + " min"
+              : num(v) + " " + unit;
+        const source =
+          v == null
+            ? "Offen"
+            : key === "active" && !x.watch
+              ? "Manuell"
+              : stamp
+                ? time(stamp)
+                : "";
+        return `<div><dt>${label}</dt><dd>${esc(display)}</dd><small>${source}</small></div>`;
+      })
+      .join(
+        "",
+      )}</dl><small>Aktiv- und Ruheenergie bis zum jeweiligen Import. Das Essensbudget verwendet die geschätzte Ruheenergie für den ganzen Tag.</small></section>`;
+}
 function watchGuide() {
   modal(
     "Apple Watch",
-    `<p>V4 fragt die aktive Energie für heute als Tageswert bei Apple Health ab. Zielprofil <b>${user}</b>.</p>
- <a class="primary" href="shortcut.php?profile=${user}&amp;v=4">Kurzbefehl für ${user} laden · V4</a>
- <ol><li>Auf dem iPhone die geladene Datei öffnen und „Kurzbefehl hinzufügen“ wählen. Bei einem Update „Ersetzen“ wählen. Die neue Version trägt „V4“ im Kommentar.</li>
- <li>Im Heim-WLAN einmal starten und die Zugriffe auf Health und den Familienhub erlauben. Bei Erfolg meldet der Server „Aktive Energie gespeichert.“</li>
- <li>Für automatische Übertragungen in Kurzbefehle unter „Automation“ auf + tippen. „App“ wählen, „Fitness“ auswählen, „Wird geöffnet“ und „Sofort ausführen“ aktivieren. Den Kurzbefehl mit V4 im Kommentar auswählen. Auch bei einer bestehenden Automation die Auswahl prüfen.</li></ol>
- <small>Öffne Fitness zu Hause und vergleiche den ersten Wert mit dem roten Ring. Mehrere Datenquellen in Health können zu Abweichungen führen. Der Import ersetzt den Tageswert. Nur im vertrauten Heim-WLAN verwenden (HTTP).</small>`,
+    `<p>V5 liest aktive Energie, Ruheenergie, Schritte, Trainingsminuten, Geh- und Laufstrecke, Ruhepuls und Schlaf. Gewicht bleibt manuell. Zielprofil <b>${user}</b>.</p>
+ <a class="primary" href="shortcut.php?profile=${user}&amp;v=5">Kurzbefehl für ${user} laden · V5</a>
+ <ol><li>Auf dem iPhone die geladene Datei öffnen und „Kurzbefehl hinzufügen“ wählen. Bei einem Update „Ersetzen“ wählen. Die neue Version trägt „V5“ im Kommentar.</li>
+ <li>Im Heim-WLAN einmal starten und die Zugriffe auf Health und den Familienhub erlauben. Die Mitteilung nennt die Anzahl gespeicherter Werte. Fehlende Werte bleiben unverändert.</li>
+ <li>Für automatische Übertragungen in Kurzbefehle unter „Automation“ auf + tippen. „App“ wählen, „Fitness“ auswählen, „Wird geöffnet“ und „Sofort ausführen“ aktivieren. Den Kurzbefehl mit V5 im Kommentar auswählen. Auch bei einer bestehenden Automation die Auswahl prüfen.</li></ol>
+ <small>Zur Berechnung der Schlafdauer werden Schlafphasen mit Uhrzeiten der letzten zwei Tage übertragen. Gespeichert wird nur die Dauer von gestern 18 Uhr bis heute 18 Uhr, soweit bereits gemessen. Öffne Fitness zu Hause und vergleiche den ersten Wert mit dem roten Ring. Mehrere Datenquellen in Health können zu Abweichungen führen. Der Import ersetzt den Tageswert. Nur im vertrauten Heim-WLAN verwenden (HTTP).</small>`,
   );
 }
 function watchStatus() {
-  const last = sorted(p.logs).find((x) => x.watch && x.synced);
+  const last = sorted(p.logs).find((x) => x.synced);
   return `<button class="watchLink" onclick="watchGuide()">${last ? "Apple Health · " + fmt(last.day) + " · " + new Date(last.synced).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" }) : "Apple Watch verbinden"} ${icon("next")}</button>`;
 }
 function dayBalance(day) {
@@ -222,7 +265,7 @@ function diary(day) {
  </div>
  ${b.budget != null && b.complete ? `<progress value="${Math.min(b.intake, b.budget)}" max="${b.budget}"></progress>` : ""}
  <div class="row energyRow"><button class="energy" onclick="energySettings('${day}')">${b.rest ? num(Math.round(b.rest)) + " kcal Ruheenergie" : "Ruheenergie festlegen"} ${b.estimated ? "× " + num(p.body.pal) + " (geschätzt)" : b.active == null ? "+ aktive kcal ergänzen" : "+ " + num(b.active) + " kcal aktiv"}${log(day)?.watch ? " · Apple Health" : ""} ${icon("edit")}</button>
- ${state.shared && day === date() ? watchStatus() : ""}</div>
+ ${state.shared && page !== "Heute" && day === date() ? watchStatus() : ""}</div>
  <div class="macros">${Object.keys(nutrients)
    .slice(1)
    .map(
